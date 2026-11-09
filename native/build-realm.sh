@@ -1,10 +1,10 @@
 #!/bin/bash
-XC_CLIENT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # xc-osu! — build the original Realm .NET wrappers (realm-core 20.1.0) for browser-wasm (pthreads). xc softworks (kudasaixc)
+N=$(cd "$(dirname "$0")" && pwd)
 set -e
-source "${XC_CLIENT_ROOT}"/native/emenv.sh
-SRC="${XC_CLIENT_ROOT}"/native/realm-dotnet/wrappers
-B="${XC_CLIENT_ROOT}"/native/realm-build
+source $N/emenv.sh
+SRC=$N/realm-dotnet/wrappers
+B=$N/realm-build
 mkdir -p $B && cd $B
 FLAGS="-pthread -fwasm-exceptions -msimd128"
 ZL=~/.dotnet/packs/Microsoft.NETCore.App.Runtime.Mono.multithread.browser-wasm/10.0.14/runtimes/browser-wasm/native/libz.a
@@ -13,6 +13,6 @@ emcmake cmake -G Ninja $SRC \
   -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS" \
   -DREALM_CORE_SUBMODULE_BUILD=ON -DREALM_BUILD_LIB_ONLY=ON -DREALM_ENABLE_ENCRYPTION=OFF \
   -DREALM_ENABLE_SYNC=OFF -DREALM_NO_TESTS=ON -DREALM_ENABLE_GEOSPATIAL=ON \
-  -DZLIB_LIBRARY=$ZL -DZLIB_INCLUDE_DIR="${XC_CLIENT_ROOT}"/native/zlib-inc \
+  -DZLIB_LIBRARY=$ZL -DZLIB_INCLUDE_DIR=$N/zlib-inc \
   -DBUILD_SHARED_LIBS=OFF
-cd $B && rm -f realm-wrappers.a && emar -M < merge.mri && cp realm-wrappers.a "${XC_CLIENT_ROOT}"/osu/osu.Web/Native/
+cd $B && rm -f realm-wrappers.a && emar -M < merge.mri && cp realm-wrappers.a $N/../osu/osu.Web/Native/

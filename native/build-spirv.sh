@@ -1,8 +1,8 @@
 #!/bin/bash
-XC_CLIENT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 set -e
-source "${XC_CLIENT_ROOT}"/native/emenv.sh
-cd "${XC_CLIENT_ROOT}"/native/veldrid-spirv
+N=$(cd "$(dirname "$0")" && pwd)
+source $N/emenv.sh
+cd $N/veldrid-spirv
 mkdir -p build-wasm && cd build-wasm
 FLAGS="-pthread -fwasm-exceptions -msimd128 -O2"
 emcmake cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DPYTHON_EXECUTABLE=$(which python3) \
