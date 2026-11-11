@@ -72,8 +72,10 @@ def main():
     out = pathlib.Path(sys.argv[1])
     if any(not (repo / '.git').exists() for _, repo, _, _ in TREES):
         return  # Keep the tracked launcher statistics in a standalone checkout.
-    trees = [tree_stats(*t) for t in TREES if (t[1] / '.git').exists()]
+    trees = [tree_stats(*t) for t in TREES]
     up = sum(t['upstream'] for t in trees); ch = sum(t['changed'] for t in trees); ad = sum(t['added'] for t in trees)
+    if not up:
+        raise SystemExit('portstats: empty source counts; existing statistics preserved')
     xc = xc_only()
     lazer = describe(ROOT / 'osu') or ''
     m = re.match(r'^(\d{4}\.\d+\.\d+)(?:-(\d+)-g([0-9a-f]+))?$', lazer)

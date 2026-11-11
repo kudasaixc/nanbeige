@@ -28,6 +28,7 @@ source native/emenv.sh
 native/xcbass/build.sh          # audio
 native/build-realm.sh           # realm (then: ninja realm-wrappers, emar -M < native/realm-merge.mri)
 tools/devpub.sh                 # publishes the client to out/dev/wwwroot
+tools/aotpub.sh                 # release build (mixed AOT) to out/aot/wwwroot — needs ~8 GB of free RAM, 15 GB+ to compile in parallel
 ```
 
 The page must be served with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (multithreaded wasm). Add `?log` to the URL for verbose logs in the devtools console.
