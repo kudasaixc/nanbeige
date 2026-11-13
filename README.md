@@ -1,6 +1,6 @@
 # xc-osu!
 
-**osu!lazer's original C# code — osu!standard, menus, skins, replays, multiplayer — running natively in the browser on WebAssembly.**
+**osu!lazer's original C# code (osu!standard, menus, skins, replays, multiplayer) running natively in the browser on WebAssembly.**
 
 Web port by **xc softworks** (kudasaixc) · https://osu.xcsoftworks.com
 
@@ -11,8 +11,8 @@ Web port by **xc softworks** (kudasaixc) · https://osu.xcsoftworks.com
 
 | Path | What |
 |---|---|
-| `osu/` | osu!lazer source (fork) — browser guards, xc-osu! branding, `osu.Web` host project |
-| `osu-framework/` | osu-framework (fork) — `Platform/Web`: WebGL2 renderer on an OffscreenCanvas worker, web window/input, WebHID + Pointer Events tablet handler (area, rotation, pressure), managed MD5, same-origin proxying |
+| `osu/` | osu!lazer source (fork): browser guards, xc-osu! branding, `osu.Web` host project |
+| `osu-framework/` | osu-framework (fork): `Platform/Web` holds the WebGL2 renderer on an OffscreenCanvas worker, web window/input, WebHID + Pointer Events tablet handler (area, rotation, pressure), managed MD5, same-origin proxying |
 | `native/xcbass` | BASS / BASS_FX / BASSmix API reimplemented in C → AudioWorklet |
 | `native/realm-dotnet` | Realm .NET wrappers + realm-core, patched for wasm (`util/xcvfs.*`: coherent in-memory file images, mmap, flock) |
 | `native/veldrid-spirv` | shaderc + SPIRV-Cross compiled to wasm for runtime shader translation |
@@ -28,11 +28,11 @@ source native/emenv.sh
 native/xcbass/build.sh          # audio
 native/build-realm.sh           # realm (then: ninja realm-wrappers, emar -M < native/realm-merge.mri)
 tools/devpub.sh                 # publishes the client to out/dev/wwwroot
-tools/aotpub.sh                 # release build (mixed AOT) to out/aot/wwwroot — needs ~8 GB of free RAM, 15 GB+ to compile in parallel
+tools/aotpub.sh                 # release build (mixed AOT) to out/aot/wwwroot; needs ~8 GB of free RAM, 15 GB+ to compile in parallel
 ```
 
 The page must be served with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (multithreaded wasm). Add `?log` to the URL for verbose logs in the devtools console.
 
 ## Licence
 
-MIT — see `LICENSE`. Upstream components keep their own licences (`osu/LICENCE`, `osu-framework/LICENCE`, `native/realm-dotnet/LICENSE`, …).
+MIT, see `LICENSE`. Upstream components keep their own licences (`osu/LICENCE`, `osu-framework/LICENCE`, `native/realm-dotnet/LICENSE`, …).
