@@ -2,3 +2,8 @@
 **/bin/
 **/obj/
 **/node_modules
+
+# Native intermediates (build.sh copies the final archives into osu/osu.Web/Native).
+/native/*/build/
+
+__pycache__/
