@@ -1,18 +1,18 @@
-# nanbeige
+# Nanbeige!
 WebAssembly osu!lazer implementation
 
 **osu!lazer's original C# code (osu!standard, menus, skins, replays, multiplayer) running natively in the browser on WebAssembly.**
 
 Web port by **xc softworks** (kudasaixc) · https://nanbeige.xcsoftworks.com
 
-> xc-osu! is a fan-made, non-commercial web port. osu! and osu!lazer are by ppy Pty Ltd (MIT licence);
+> Nanbeige! is a fan-made, non-commercial web port. osu! and osu!lazer are by ppy Pty Ltd (MIT licence);
 > this project is not affiliated with or endorsed by ppy. (oh no it isn't at all)
 
 ## What's in here
 
 | Path | What |
 |---|---|
-| `osu/` | osu!lazer source (fork): browser guards, xc-osu! branding, `osu.Web` host project |
+| `osu/` | osu!lazer source (fork): browser guards, Nanbeige! branding, `osu.Web` host project |
 | `osu-framework/` | osu-framework (fork): `Platform/Web` holds the WebGL2 renderer on an OffscreenCanvas worker, web window/input, WebHID + Pointer Events tablet handler (area, rotation, pressure), managed MD5, same-origin proxying |
 | `native/xcbass` | BASS / BASS_FX / BASSmix API reimplemented in C → AudioWorklet |
 | `native/realm-dotnet` | Realm .NET wrappers + realm-core, patched for wasm (`util/xcvfs.*`: coherent in-memory file images, mmap, flock) |
