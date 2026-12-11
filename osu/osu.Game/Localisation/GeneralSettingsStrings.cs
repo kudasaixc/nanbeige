@@ -62,7 +62,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Open osu! folder"
         /// </summary>
-        public static LocalisableString OpenOsuFolder => new TranslatableString(getKey(@"open_osu_folder"), @"Open xc-osu! folder");
+        public static LocalisableString OpenOsuFolder => new TranslatableString(getKey(@"open_osu_folder"), @"Open Nanbeige! folder");
 
         /// <summary>
         /// "Export logs"
@@ -77,7 +77,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Move your current data to a new folder, or point osu! to backed-up data at an existing location."
         /// </summary>
-        public static LocalisableString ChangeFolderLocationTooltip => new TranslatableString(getKey(@"change_folder_location_tooltip"), @"Move your current data to a new folder, or point xc-osu! to backed-up data at an existing location.");
+        public static LocalisableString ChangeFolderLocationTooltip => new TranslatableString(getKey(@"change_folder_location_tooltip"), @"Move your current data to a new folder, or point Nanbeige! to backed-up data at an existing location.");
 
         /// <summary>
         /// "Run setup wizard"

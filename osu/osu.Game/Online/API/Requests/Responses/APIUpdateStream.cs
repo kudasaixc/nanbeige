@@ -39,10 +39,11 @@ namespace osu.Game.Online.API.Requests.Responses
             ["stable"] = new Color4(34, 153, 187, 255),
             ["beta40"] = new Color4(255, 221, 85, 255),
             ["cuttingedge"] = new Color4(238, 170, 0, 255),
-            ["lazer"] = new Color4(237, 18, 33, 255),
+            ["lazer"] = new Color4(227, 201, 160, 255),
             ["tachyon"] = new Color4(206, 0, 255, 255),
             ["web"] = new Color4(136, 102, 238, 255),
-            ["nanbeige"] = new Color4(227, 201, 160, 255), // xc-osu!: the server's own stream
+            ["sakatoki"] = new Color4(201, 165, 110, 255), // nanbeige!sakatoki server stream
+            ["nanbeige"] = new Color4(201, 165, 110, 255), // legacy alias for nanbeige!sakatoki
         };
 
         public ColourInfo Colour => KNOWN_STREAMS.TryGetValue(Name, out var colour) ? colour : new Color4(0, 0, 0, 255);

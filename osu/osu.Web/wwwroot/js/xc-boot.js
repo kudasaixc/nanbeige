@@ -2,13 +2,14 @@
 // Stages are driven by real events: loader callbacks from main.js, and the actual log lines the runtime/game prints.
 
 import { xcLog, fmtTime } from './xc-log.js';
+import { GateFx, playGateLaunchSound } from './xc-gate-fx.js';
 
 const STAGES = [
   // id, matcher on log text that marks the stage as started / finished
   { id: 'download' },
   { id: 'runtime' },
   { id: 'storage' },
-  { id: 'host', start: /booting osu!lazer on WebAssembly/, end: /web host starting/ },
+  { id: 'host', start: /booting .*on WebAssembly/, end: /web host starting/ },
   { id: 'gpu', start: /Initialising "WebGL" renderer/, end: /Renderer initialised/ },
   { id: 'audio', end: /BASS initialised/ },
   { id: 'database', start: /Open file: .*client\.realm|realm file store/, end: /Opened realm/ },
@@ -21,7 +22,7 @@ function tagClass(text) {
   const m = /^\[([a-z!.\-]+)\]/i.exec(text);
   if (!m) return '';
   switch (m[1]) {
-    case 'launch': case 'xc-osu!': return 't-launch';
+    case 'launch': case 'Nanbeige!': case 'xc-osu!': return 't-launch';
     case 'runtime': return 't-runtime';
     case 'network': return 't-network';
     case 'database': return 't-db';
@@ -73,7 +74,7 @@ export class BootScreen {
     this.stageState = new Map(STAGES.map((s) => [s.id, { state: 'pending', t0: 0, t1: 0 }]));
     root.innerHTML = `
       <div class="boot-head">
-        <div class="boot-title"><span class="xc-mark">xc-osu!</span><span class="boot-sub">${t('boot.title')}</span></div>
+        <div class="boot-title"><span class="xc-mark">Nanbeige!</span><span class="boot-sub">${t('boot.title')}</span></div>
         <div class="boot-clock" id="boot-clock">+0.0 s</div>
       </div>
       <div class="boot-bar"><i id="boot-bar"></i></div>
@@ -163,6 +164,13 @@ export class BootScreen {
   fail(message) {
     this.done = true;
     clearInterval(this.clock);
+    if (this.gateClick) this.root.removeEventListener('pointerdown', this.gateClick);
+    this.gateFx?.dispose(); this.gateFx = null;
+    if (this.gate) {
+      clearTimeout(this.gate.safety);
+      this.root.classList.remove('gated', 'opening', 'revealing', 'hot');
+      this.root.querySelectorAll('.gate, .gate-scrim, .gate-fx').forEach((el) => el.remove());
+    }
     for (const [id, s] of this.stageState) if (s.state === 'active') { s.state = 'fail'; s.t1 = performance.now(); this.paint(id); }
     this.root.classList.add('failed');
     const hint = this.root.querySelector('#boot-hint');
@@ -177,18 +185,49 @@ export class BootScreen {
   showGate(onOpen, fullscreen = true) {
     if (this.done || this.gate) return;
     this.stage('components', 'done', this.t('stage.componentsN', this.components));
-    const g = document.createElement('div');
-    g.className = 'gate';
-    g.innerHTML = `<div class="gate-ring" aria-hidden="true"></div><div class="gate-title">${this.t('gate.title')}</div><div class="gate-sub">${this.t('gate.sub')} · ${this.t(fullscreen ? 'gate.fs' : 'gate.nofs')}</div>`;
-    this.root.append(g);
-    this.root.classList.add('gated');
-    this.root.querySelector('#boot-bar').style.width = '100%';
     // the game is playable from here: the loading clock stops, waiting for the click is not loading time
     this.readyMs = performance.now() - this.started;
     clearInterval(this.clock);
     this.root.querySelector('#boot-clock').textContent = '+' + (this.readyMs / 1000).toFixed(1) + ' s';
-    this.gate = { el: g, onOpen };
-    this.root.addEventListener('pointerdown', this.gateClick = (e) => { if (e.button === 0 || e.pointerType !== 'mouse') this.openGate(); });
+    this.root.querySelector('#boot-bar').style.width = '100%';
+
+    const scrim = document.createElement('div');
+    scrim.className = 'gate-scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+
+    const fxCanvas = document.createElement('canvas');
+    fxCanvas.className = 'gate-fx';
+    fxCanvas.setAttribute('aria-hidden', 'true');
+
+    const g = document.createElement('div');
+    g.className = 'gate';
+    g.innerHTML = `
+      <div class="gate-emblem" aria-hidden="true">
+        <div class="gate-core">
+          <svg class="gate-facets" viewBox="0 0 120 120" aria-hidden="true">
+            <polygon points="16,98 50,32 84,98" fill="rgba(255,255,255,.11)"/>
+            <polygon points="48,108 78,48 108,108" fill="rgba(255,255,255,.08)"/>
+            <polygon points="6,60 32,12 58,60" fill="rgba(255,255,255,.07)"/>
+            <polygon points="64,54 85,14 106,54" fill="rgba(255,255,255,.12)"/>
+          </svg>
+          <span class="gate-brand">Nanbeige!</span>
+        </div>
+      </div>
+      <div class="gate-copy">
+        <div class="gate-ready"><span class="gate-dot" aria-hidden="true"></span>${this.t('boot.ready', (this.readyMs / 1000).toFixed(1))}</div>
+        <div class="gate-title">${this.t('gate.title')}</div>
+        <div class="gate-sub">${this.t('gate.sub')} · ${this.t(fullscreen ? 'gate.fs' : 'gate.nofs')}</div>
+      </div>`;
+
+    this.root.append(scrim, fxCanvas, g);
+    this.root.classList.add('gated');
+
+    const coreEl = g.querySelector('.gate-core');
+    this.gateFx = new GateFx(fxCanvas, this.root, coreEl);
+    this.gate = { el: g, onOpen, opened: false, fxDone: false, cleaned: false, revealAt: 0, safety: 0 };
+    this.root.addEventListener('pointerdown', this.gateClick = (e) => {
+      if (e.button === 0 || e.pointerType !== 'mouse') this.openGate(e.clientX, e.clientY);
+    });
   }
 
   /** called for every key while the launch screen is up (main.js keeps keys away from the game meanwhile) */
@@ -198,12 +237,30 @@ export class BootScreen {
     this.openGate();
   }
 
-  openGate() {
+  openGate(x = null, y = null) {
     if (!this.gate || this.gate.opened) return;
     this.gate.opened = true;
     this.root.removeEventListener('pointerdown', this.gateClick);
+    playGateLaunchSound();
     this.root.classList.add('opening');
+    this.gateFx?.trigger(x, y, () => {
+      if (this.gate) this.gate.fxDone = true;
+      this.maybeCleanupGate();
+    });
     try { this.gate.onOpen(); } catch (e) { console.error('[launch] start gate', e); }
+  }
+
+  maybeCleanupGate(force = false) {
+    if (!this.gate || this.gate.cleaned || !this.done) return;
+    if (!force && !this.gate.fxDone) return;
+    this.gate.cleaned = true;
+    clearTimeout(this.gate.safety);
+    const wait = force ? 0 : Math.max(0, 260 - (performance.now() - (this.gate.revealAt || 0)));
+    setTimeout(() => {
+      this.gateFx?.dispose(); this.gateFx = null;
+      this.root.classList.remove('show', 'gone', 'gated', 'opening', 'revealing', 'hot');
+      this.root.innerHTML = '';
+    }, wait);
   }
 
   finish() {
@@ -217,8 +274,21 @@ export class BootScreen {
     this.root.querySelector('#boot-hint').textContent = this.t('boot.ready', (ms / 1000).toFixed(1));
     try { localStorage.setItem('xc.lastBoot', JSON.stringify({ ms: Math.round(ms), components: this.components, at: Date.now() })); } catch { }
     this.off(); this.term.dispose();
-    // after the start click the intro is already playing: get out of the way at once
-    setTimeout(() => { this.root.classList.add('gone'); setTimeout(() => { this.root.classList.remove('show', 'gone', 'gated', 'opening'); this.root.innerHTML = ''; }, 700); }, this.gate ? 0 : 900);
+    if (this.gate) {
+      if (this.gate.opened) {
+        // Pure-black backdrop dissolves seamlessly over IntroTriangles while additive burst embers finish drifting out
+        this.gate.revealAt = performance.now();
+        this.root.classList.add('revealing');
+        this.maybeCleanupGate();
+        this.gate.safety = setTimeout(() => { if (this.gate) this.gate.fxDone = true; this.maybeCleanupGate(true); }, 1350);
+      } else {
+        this.gateFx?.dispose(); this.gateFx = null;
+        this.root.classList.add('gone');
+        setTimeout(() => { this.root.classList.remove('show', 'gone', 'gated', 'opening', 'revealing', 'hot'); this.root.innerHTML = ''; }, 650);
+      }
+    } else {
+      setTimeout(() => { this.root.classList.add('gone'); setTimeout(() => { this.root.classList.remove('show', 'gone', 'gated', 'opening', 'revealing', 'hot'); this.root.innerHTML = ''; }, 700); }, 900);
+    }
     this.onFinished?.();
   }
 }

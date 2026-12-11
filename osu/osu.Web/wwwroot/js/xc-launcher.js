@@ -140,7 +140,7 @@ export function buildLaunch(o) {
 }
 
 function commandLine(o) {
-  const d = defaults(), parts = ['xc-osu'];
+  const d = defaults(), parts = ['nanbeige'];
   for (const opt of OPTIONS) {
     if (['autoLaunch', 'lang', 'perfPos'].includes(opt.key)) continue;
     if (o[opt.key] === d[opt.key] || (opt.key === 'perfMs' && !o.perfOverlay)) continue;
@@ -214,9 +214,9 @@ export class Launcher {
       <div class="ln-art" id="ln-art" aria-hidden="true"></div>
       <canvas class="ln-bg" id="ln-bg" aria-hidden="true"></canvas>
       <header class="ln-top">
-        <span class="ln-brand"><span class="ln-logo" title="xc-osu!">xc</span><b>xc-osu!</b></span>
+        <span class="ln-brand"><span class="ln-logo" title="Nanbeige!">nb</span><b>Nanbeige!</b></span>
         <nav class="ln-tabs" role="tablist">${nav}</nav>
-        <a class="ln-site" id="ln-site" href="https://osu.xcsoftworks.com/web/" target="_blank" rel="noopener" title="osu.xcsoftworks.com/web">
+        <a class="ln-site" id="ln-site" href="https://nanbeige.xcsoftworks.com/web/" target="_blank" rel="noopener" title="nanbeige.xcsoftworks.com/web">
           <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="12" r="8"/><path d="M4 12h16 M12 4c2.6 2.4 2.6 13.6 0 16 M12 4c-2.6 2.4-2.6 13.6 0 16"/></svg>
           <span>${t('nav.site')}</span></a>
       </header>
@@ -224,11 +224,11 @@ export class Launcher {
         <section class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
           <div class="hero">
           <header class="pane-head">
-            <p class="ver"><span id="ln-ver">osu!lazer</span><small id="ln-ahead"></small></p>
+            <p class="ver"><span id="ln-ver">Nanbeige!</span><small id="ln-ahead"></small></p>
             <h1 class="title">${t('play.hero')}</h1>
             <p class="lede">${t('play.lede')}</p>
             <p class="hello" id="ln-hello">${this.hello()}</p>
-            <div id="ln-perfhint" hidden style="margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--l-accent);background:hsl(330 100% 70% / .08);font-size:15px;line-height:1.55;max-width:640px"></div>
+            <div id="ln-perfhint" hidden style="margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--l-accent);background:hsl(37 54% 76% / .10);font-size:15px;line-height:1.55;max-width:640px"></div>
             <div id="ln-gpuwarn" role="alert" hidden style="margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--l-warn);background:hsl(45 100% 57% / .1);font-size:15px;line-height:1.55;max-width:640px"></div>
           </header>
           <div class="launch-slot" id="ln-slot"></div>
@@ -238,6 +238,7 @@ export class Launcher {
             <section><h2>${t('issues.title')}</h2><ul class="issue-mini" id="ln-issues-mini"></ul>
               <button type="button" class="link" data-goto="status">${t('play.allissues')}</button></section>
             <details class="ln-specs"><summary>${t('spec.title')}</summary><dl class="spec" id="ln-spec"></dl></details>
+            <div class="ln-specs" style="padding:14px 24px"><p class="muted small" style="margin:0"><strong style="color:var(--l-ink-2)">${t('play.origins.title')}</strong> · ${t('play.origins.body')}</p></div>
           </div>
         </section>
 
@@ -522,13 +523,13 @@ export class Launcher {
           const k = (1 - out) * Math.min(1, age / 220);
           const scale = n.hit ? 1 + .4 * out : 1 + .1 * out;
           ctx.globalAlpha = k;
-          ctx.lineWidth = 3; ctx.strokeStyle = n.hit ? '#ffffff' : '#e8ecf4';
-          ctx.fillStyle = 'rgba(18,23,34,.85)';
+          ctx.lineWidth = 3; ctx.strokeStyle = n.hit ? '#F5EBDD' : '#E3C9A0';
+          ctx.fillStyle = 'rgba(41,36,30,.90)';
           ctx.beginPath(); ctx.arc(n.x, n.y, R * scale, 0, 7); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#e8ecf4'; ctx.font = `700 ${Math.round(20 * scale)}px "Chakra Petch", sans-serif`;
+          ctx.fillStyle = '#F5EBDD'; ctx.font = `700 ${Math.round(20 * scale)}px "Chakra Petch", sans-serif`;
           ctx.fillText(n.n, n.x, n.y + 1);
           if (!n.hit && age < APPROACH) {
-            ctx.globalAlpha = k * .9; ctx.strokeStyle = '#ff66aa'; ctx.lineWidth = 2.5;
+            ctx.globalAlpha = k * .9; ctx.strokeStyle = '#E3C9A0'; ctx.lineWidth = 2.5;
             ctx.beginPath(); ctx.arc(n.x, n.y, R * (1 + 2.4 * (1 - age / APPROACH)), 0, 7); ctx.stroke();
           }
         }
@@ -593,7 +594,7 @@ export class Launcher {
         <div>
           <h2>${esc(L('Confidentialité & télémétrie', 'Telemetry privacy'))}</h2>
           <p class="muted small">${esc(L('La télémétrie de performance facultative est désactivée par défaut. Si tu l’actives, le jeu envoie des histogrammes de temps d’image, durées de démarrage, métadonnées GPU/navigateur et erreurs moteur nettoyées (sans compte, sans IP, sans identifiant persistant). Les données brutes sont supprimées au bout de 30 jours et seules des statistiques agrégées différées sous seuils stricts (≥ 10 contributeurs, ≥ 30 sessions, délai 24 h) peuvent être publiées.', 'Optional performance telemetry is disabled by default. If you opt in, the game sends frame-time histograms, startup timings, GPU/browser technical metadata and scrubbed engine errors (no account, no IP, no persistent device ID). Raw data is deleted after 30 days and only delayed, threshold-protected aggregates (>= 10 contributors, >= 30 sessions, 24h delay) can contribute to public statistics.'))}</p>
-          <p class="muted small">${esc(L('Les diagnostics locaux restent toujours sur ton appareil. Désactiver la télémétrie n’affecte jamais le jeu, ton compte, les classements, le multijoueur, les beatmaps ni les diagnostics locaux.', 'Local diagnostics always stay on your device. Disabling optional telemetry never disables gameplay, accounts, rankings, multiplayer, beatmap downloads or local diagnostics.'))} <a href="https://osu.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a></p>
+          <p class="muted small">${esc(L('Les diagnostics locaux restent toujours sur ton appareil. Désactiver la télémétrie n’affecte jamais le jeu, ton compte, les classements, le multijoueur, les beatmaps ni les diagnostics locaux.', 'Local diagnostics always stay on your device. Disabling optional telemetry never disables gameplay, accounts, rankings, multiplayer, beatmap downloads or local diagnostics.'))} <a href="https://nanbeige.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a></p>
         </div>
         <label class="st-priv-switch">
           <input type="checkbox" role="switch" id="opt-privacy-telemetry"${on ? ' checked' : ''}>
@@ -733,7 +734,7 @@ export class Launcher {
     const lz = b.lazer || {};
     const sub = this.root.querySelector('#ln-play-sub');
     if (sub) sub.textContent = t('launch.sub', this.build);
-    this.root.querySelector('#ln-ver').textContent = 'osu!lazer ' + (lz.release || '');
+    this.root.querySelector('#ln-ver').textContent = 'Nanbeige! ' + (lz.release || '');
     if (lz.ahead) this.root.querySelector('#ln-ahead').textContent = t('build.ahead', lz.ahead);
     this.statusCtrl.setBuild(b);
     this.renderSpec();

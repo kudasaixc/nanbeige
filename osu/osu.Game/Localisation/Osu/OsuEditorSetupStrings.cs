@@ -17,7 +17,7 @@ namespace osu.Game.Localisation.Osu
         /// <summary>
         /// "In play mode, osu! automatically stacks notes which occur at the same location. Increasing this value means it is more likely to snap notes of further time-distance."
         /// </summary>
-        public static LocalisableString StackLeniencyDescription => new TranslatableString(getKey(@"stack_leniency_description"), @"In play mode, xc-osu! automatically stacks notes which occur at the same location. Increasing this value means it is more likely to snap notes of further time-distance.");
+        public static LocalisableString StackLeniencyDescription => new TranslatableString(getKey(@"stack_leniency_description"), @"In play mode, Nanbeige! automatically stacks notes which occur at the same location. Increasing this value means it is more likely to snap notes of further time-distance.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

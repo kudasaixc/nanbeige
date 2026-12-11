@@ -448,7 +448,7 @@ export function installUi(rt, canvas, hooks) {
   globalThis.xcUi = (op, a, b, s) => {
     globalThis.xcTelemetryEvent?.('worker-ui', { op });
     switch (op) {
-      case 1: document.title = s || 'xc-osu!'; break;
+      case 1: document.title = s || 'Nanbeige!'; break;
       case 2: canvas.style.cursor = a ? 'default' : 'none'; break;
       case 3: wantLock = !!a; if (a) tryLock(); else if (locked()) document.exitPointerLock(); break;
       case 4: wantFullscreen = a ? 1 : 0; tryFullscreen(); break;

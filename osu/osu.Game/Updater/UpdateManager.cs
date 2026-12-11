@@ -28,7 +28,7 @@ namespace osu.Game.Updater
     /// </summary>
     public partial class UpdateManager : CompositeDrawable
     {
-        private const string xcServerNotice = "xc osu uses its own private server. When you are signed in, eligible scores are submitted to xc osu, not to the official osu! servers. Your official osu! profile and rankings are not affected.";
+        private const string xcServerNotice = "Nanbeige! connects to nanbeige!sakatoki. When you are signed in, eligible scores are submitted to nanbeige!sakatoki.";
         /// <summary>
         /// Whether this UpdateManager should be or is capable of checking for updates.
         /// </summary>

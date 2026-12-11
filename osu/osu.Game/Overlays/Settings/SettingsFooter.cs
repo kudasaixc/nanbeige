@@ -59,9 +59,9 @@ namespace osu.Game.Overlays.Settings
                 {
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopCentre,
-                    Text = "by xc softworks (kudasaixc)",
+                    Text = "nanbeige!sakatoki · xc softworks (kudasaixc)",
                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                    Colour = new Color4(255, 102, 170, 255),
+                    Colour = new Color4(227, 201, 160, 255),
                     Margin = new MarginPadding { Top = 4 },
                 },
             };

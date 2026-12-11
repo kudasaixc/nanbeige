@@ -197,7 +197,7 @@ let lastBoot = null;
 try { lastBoot = JSON.parse(localStorage.getItem('xc.lastBoot') || 'null'); } catch { }
 const boot = new BootScreen($('xc-boot'), t, { lastBoot, auto });
 
-say(`xc-osu! build ${build} · ${navigator.hardwareConcurrency || '?'} logical cores · devicePixelRatio ${devicePixelRatio}`);
+say(`Nanbeige! build ${build} · ${navigator.hardwareConcurrency || '?'} logical cores · devicePixelRatio ${devicePixelRatio}`);
 say('options: ' + Object.entries(L.env).map(([k, v]) => `${k}=${v}`).join(' '));
 say(`webgl: ${JSON.stringify(L.gl)} · render scale ${Math.round(L.renderScale * 100)}% · audio latency ${L.audioLatency} · ${L.workers} worker threads`);
 
@@ -485,7 +485,7 @@ globalThis.xcAudioResume = () => {
 globalThis.xcAudioInit = async (memory, ring, ctrl, cap, rate) => {
   if (audioCtx) return;
   const buffer = memory ? memory.buffer : (rt.Module.wasmMemory?.buffer ?? rt.Module.HEAPU8.buffer);
-  if (ctrl + 64 > buffer.byteLength) { console.error('[xc-osu!] audio ring outside the visible heap', ctrl, buffer.byteLength); return; }
+  if (ctrl + 64 > buffer.byteLength) { console.error('[Nanbeige!] audio ring outside the visible heap', ctrl, buffer.byteLength); return; }
   const ctrlView = new Int32Array(buffer, ctrl, 16);
   audioCtx = new AudioContext({ sampleRate: rate, latencyHint: L.audioLatency || 'interactive' });
   await audioCtx.audioWorklet.addModule(new URL('./js/xc-audio-worklet.js', import.meta.url));
@@ -609,7 +609,7 @@ globalThis.xcAudioInit = async (memory, ring, ctrl, cap, rate) => {
   }, 5000);
   audioCtx.onstatechange = updateLatency;
   if (audioCtx.state !== 'running') xcAudioResume();
-  console.log(`[xc-osu!] audio: ${audioCtx.sampleRate} Hz, latencyHint ${L.audioLatency}, base latency ${(audioCtx.baseLatency * 1000).toFixed(1)} ms, state ${audioCtx.state}`);
+  console.log(`[Nanbeige!] audio: ${audioCtx.sampleRate} Hz, latencyHint ${L.audioLatency}, base latency ${(audioCtx.baseLatency * 1000).toFixed(1)} ms, state ${audioCtx.state}`);
 };
 
 // xcbass may start its output from a worker thread: it then posts the ring location here.
@@ -618,7 +618,7 @@ audioChannel.onmessage = (e) => {
   globalThis.xcTelemetryEvent?.('worker', { name: 'audio-init' });
   if (audioCtx) return;
   const { ring, ctrl, cap, rate } = e.data;
-  globalThis.xcAudioInit(null, ring, ctrl, cap, rate).catch((err) => console.error('[xc-osu!] audio init failed', err));
+  globalThis.xcAudioInit(null, ring, ctrl, cap, rate).catch((err) => console.error('[Nanbeige!] audio init failed', err));
 };
 
 // ---------------------------------------------------------------- UI bridge
@@ -664,11 +664,11 @@ const ui = installUi(rt, canvas, {
   onExit: (code, msg) => {
     if (fsDirty || deferredFlush) flush(true);
     if (code) {
-      console.error('[launch] xc-osu! crashed:\n' + msg);
+      console.error('[launch] Nanbeige! crashed:\n' + msg);
       globalThis.xcTelemetryCrash?.('exit', { code, text: msg });
       if (!boot.done) boot.fail(msg); else { logViewer.show(); }
     }
-    else say('xc-osu! has exited.');
+    else say('Nanbeige! has exited.');
   },
   storeImport: async (file) => {
     const dir = ROOT + '/imports';
@@ -686,7 +686,7 @@ const ui = installUi(rt, canvas, {
       a.download = path.split('/').pop();
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    } catch (e) { console.warn('xc-osu!: cannot export', path, e); }
+    } catch (e) { console.warn('Nanbeige!: cannot export', path, e); }
   },
 });
 

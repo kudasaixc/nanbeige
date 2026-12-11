@@ -12,27 +12,27 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "osu! Beatmap"
         /// </summary>
-        public static LocalisableString OsuBeatmap => new TranslatableString(getKey(@"osu_beatmap"), @"xc-osu! Beatmap");
+        public static LocalisableString OsuBeatmap => new TranslatableString(getKey(@"osu_beatmap"), @"Nanbeige! Beatmap");
 
         /// <summary>
         /// "osu! Replay"
         /// </summary>
-        public static LocalisableString OsuReplay => new TranslatableString(getKey(@"osu_replay"), @"xc-osu! Replay");
+        public static LocalisableString OsuReplay => new TranslatableString(getKey(@"osu_replay"), @"Nanbeige! Replay");
 
         /// <summary>
         /// "osu! Skin"
         /// </summary>
-        public static LocalisableString OsuSkin => new TranslatableString(getKey(@"osu_skin"), @"xc-osu! Skin");
+        public static LocalisableString OsuSkin => new TranslatableString(getKey(@"osu_skin"), @"Nanbeige! Skin");
 
         /// <summary>
         /// "osu!"
         /// </summary>
-        public static LocalisableString OsuProtocol => new TranslatableString(getKey(@"osu_protocol"), @"xc-osu!");
+        public static LocalisableString OsuProtocol => new TranslatableString(getKey(@"osu_protocol"), @"Nanbeige!");
 
         /// <summary>
         /// "osu! Multiplayer"
         /// </summary>
-        public static LocalisableString OsuMultiplayer => new TranslatableString(getKey(@"osu_multiplayer"), @"xc-osu! Multiplayer");
+        public static LocalisableString OsuMultiplayer => new TranslatableString(getKey(@"osu_multiplayer"), @"Nanbeige! Multiplayer");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

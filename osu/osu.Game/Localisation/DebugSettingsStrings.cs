@@ -27,7 +27,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Imports all osu! files from selected directory"
         /// </summary>
-        public static LocalisableString ImportAllFilesFromDirectoryTooltip => new TranslatableString(getKey(@"import_all_files_from_directory_tooltip"), @"Imports all xc-osu! files from selected directory");
+        public static LocalisableString ImportAllFilesFromDirectoryTooltip => new TranslatableString(getKey(@"import_all_files_from_directory_tooltip"), @"Imports all Nanbeige! files from selected directory");
 
         /// <summary>
         /// "Select a file"

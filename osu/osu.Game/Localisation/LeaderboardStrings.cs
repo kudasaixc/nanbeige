@@ -42,7 +42,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Please invest in an osu!supporter tag to view this leaderboard!"
         /// </summary>
-        public static LocalisableString PleaseInvestInAnOsuSupporterTagToViewThisLeaderboard => new TranslatableString(getKey(@"please_invest_in_an_osu_supporter_tag_to_view_this_leaderboard"), @"Please invest in an xc-osu!supporter tag to view this leaderboard!");
+        public static LocalisableString PleaseInvestInAnOsuSupporterTagToViewThisLeaderboard => new TranslatableString(getKey(@"please_invest_in_an_osu_supporter_tag_to_view_this_leaderboard"), @"Please invest in a Nanbeige!supporter tag to view this leaderboard!");
 
         /// <summary>
         /// "You are not on a team. Maybe you should join one!"

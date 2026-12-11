@@ -21,7 +21,7 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString UserContentDisclaimerDescription => new TranslatableString(getKey(@"by_turning_off_the_featured"), @"By turning off the ""Featured Artist"" filter, all user-uploaded content will be displayed.
 
-This includes content that may not be correctly licensed for osu! usage. Browse at your own risk.");
+This includes content that may not be correctly licensed for Nanbeige! usage. Browse at your own risk.");
 
         /// <summary>
         /// "I understand"
@@ -31,7 +31,7 @@ This includes content that may not be correctly licensed for osu! usage. Browse 
         /// <summary>
         /// "Featured Artists are music artists who have collaborated with osu! to make a selection of their tracks available for use in beatmaps. For some osu! releases, we showcase only featured artist beatmaps to better support the surrounding ecosystem."
         /// </summary>
-        public static LocalisableString FeaturedArtistsTooltip => new TranslatableString(getKey(@"featured_artists_disabled_tooltip"), @"Featured Artists are music artists who have collaborated with xc-osu! to make a selection of their tracks available for use in beatmaps. For some xc-osu! releases, we showcase only featured artist beatmaps to better support the surrounding ecosystem.");
+        public static LocalisableString FeaturedArtistsTooltip => new TranslatableString(getKey(@"featured_artists_disabled_tooltip"), @"Featured Artists are music artists who have collaborated with Nanbeige! to make a selection of their tracks available for use in beatmaps. For some Nanbeige! releases, we showcase only featured artist beatmaps to better support the surrounding ecosystem.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

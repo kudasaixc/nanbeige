@@ -16,7 +16,7 @@ namespace osu.Web
 
         public static void Main(string[] args)
         {
-            Console.WriteLine("xc-osu! by xc softworks (kudasaixc): booting osu!lazer on WebAssembly");
+            Console.WriteLine("Nanbeige! by xc softworks (kudasaixc): booting on WebAssembly");
 
             // Mono (llvm-only AOT) runs every catch clause of AOT code through the interpreter, and asks for the thread's
             // interpreter context before anything creates it (interp.c interp_set_resume_state: g_assert (context)).
@@ -39,7 +39,7 @@ namespace osu.Web
 
             // Main runs on the .NET deputy thread; the game host (input thread) gets its own pthread so that
             // blocking waits never touch the browser UI thread.
-            var hostThread = new Thread(run) { Name = "xc-osu host", IsBackground = false };
+            var hostThread = new Thread(run) { Name = "Nanbeige host", IsBackground = false };
             hostThread.Start();
         }
 
@@ -157,7 +157,7 @@ namespace osu.Web
                 if (Environment.GetEnvironmentVariable("XC_DIAG") == "1")
                     Diag.Run();
 
-                GameHost host = new WebGameHost(GAME_NAME, new HostOptions { FriendlyGameName = "xc-osu!" });
+                GameHost host = new WebGameHost(GAME_NAME, new HostOptions { FriendlyGameName = "Nanbeige!" });
                 if (Environment.GetEnvironmentVariable("XC_PERF") == "1")
                     startPerfProbe(host);
                 if (Environment.GetEnvironmentVariable("XC_TM") == "1")
@@ -167,11 +167,11 @@ namespace osu.Web
                 var game = new XcOsuGame();
                 Console.WriteLine("[launch] game created, starting the host");
                 host.Run(game);
-                Console.WriteLine("xc-osu! host loop returned (state " + host.ExecutionState + ")");
+                Console.WriteLine("Nanbeige! host loop returned (state " + host.ExecutionState + ")");
             }
             catch (Exception e)
             {
-                Console.Error.WriteLine("xc-osu! fatal: " + e);
+                Console.Error.WriteLine("Nanbeige! fatal: " + e);
                 WebNative.UiCall(UiOp.Exit, 1, 0, e.ToString());
             }
         }

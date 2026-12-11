@@ -45,7 +45,7 @@ export function showLocalTelemetry(t) {
   button(t('tm.close'), () => dialog.close());
   const exportButton = button(t('tm.export'), () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(sanitizedExport(), null, 2)], { type: 'application/json' }));
-    const a = el('a'); a.href = url; a.download = 'xc-osu-telemetry-local.json'; a.click(); a.remove();
+    const a = el('a'); a.href = url; a.download = 'nanbeige-telemetry-local.json'; a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   exportButton.disabled = !sessions.length;

@@ -307,18 +307,18 @@ namespace osu.Game.Graphics
 
         // See https://github.com/ppy/osu-web/blob/master/resources/assets/less/colors.less
         public readonly Color4 PurpleLighter = Color4Extensions.FromHex(@"eeeeff");
-        public readonly Color4 PurpleLight = Color4Extensions.FromHex(@"aa88ff");
-        public readonly Color4 PurpleLightAlternative = Color4Extensions.FromHex(@"cba4da");
-        public readonly Color4 Purple = Color4Extensions.FromHex(@"8866ee");
-        public readonly Color4 PurpleDark = Color4Extensions.FromHex(@"6644cc");
-        public readonly Color4 PurpleDarkAlternative = Color4Extensions.FromHex(@"312436");
-        public readonly Color4 PurpleDarker = Color4Extensions.FromHex(@"441188");
+        public readonly Color4 PurpleLight = Color4Extensions.FromHex(@"ebd5b3");
+        public readonly Color4 PurpleLightAlternative = Color4Extensions.FromHex(@"d9c3a3");
+        public readonly Color4 Purple = Color4Extensions.FromHex(@"c9a56e");
+        public readonly Color4 PurpleDark = Color4Extensions.FromHex(@"9e7b49");
+        public readonly Color4 PurpleDarkAlternative = Color4Extensions.FromHex(@"33291d");
+        public readonly Color4 PurpleDarker = Color4Extensions.FromHex(@"634b2b");
 
-        public readonly Color4 PinkLighter = Color4Extensions.FromHex(@"ffddee");
-        public readonly Color4 PinkLight = Color4Extensions.FromHex(@"ff99cc");
-        public readonly Color4 Pink = Color4Extensions.FromHex(@"ff66aa");
-        public readonly Color4 PinkDark = Color4Extensions.FromHex(@"cc5288");
-        public readonly Color4 PinkDarker = Color4Extensions.FromHex(@"bb1177");
+        public readonly Color4 PinkLighter = Color4Extensions.FromHex(@"F5EBDD");
+        public readonly Color4 PinkLight = Color4Extensions.FromHex(@"EDE0CC");
+        public readonly Color4 Pink = Color4Extensions.FromHex(@"E3C9A0");
+        public readonly Color4 PinkDark = Color4Extensions.FromHex(@"C4A476");
+        public readonly Color4 PinkDarker = Color4Extensions.FromHex(@"9C7D52");
 
         public readonly Color4 BlueLighter = Color4Extensions.FromHex(@"ddffff");
         public readonly Color4 BlueLight = Color4Extensions.FromHex(@"99eeff");
@@ -406,17 +406,17 @@ namespace osu.Game.Graphics
         // If the colour in question is supposed to always match the view in which it is displayed theme-wise, use `OverlayColourProvider`.
         // If the colour usage is special and in general differs from the surrounding view in choice of hue, use the `OsuColour` constants.
 
-        public readonly Color4 Pink0 = Color4Extensions.FromHex(@"ff99c7");
-        public readonly Color4 Pink1 = Color4Extensions.FromHex(@"ff66ab");
-        public readonly Color4 Pink2 = Color4Extensions.FromHex(@"eb4791");
-        public readonly Color4 Pink3 = Color4Extensions.FromHex(@"cc3378");
-        public readonly Color4 Pink4 = Color4Extensions.FromHex(@"6b2e49");
+        public readonly Color4 Pink0 = Color4Extensions.FromHex(@"F5EBDD");
+        public readonly Color4 Pink1 = Color4Extensions.FromHex(@"E3C9A0");
+        public readonly Color4 Pink2 = Color4Extensions.FromHex(@"C9A978");
+        public readonly Color4 Pink3 = Color4Extensions.FromHex(@"A38252");
+        public readonly Color4 Pink4 = Color4Extensions.FromHex(@"29241E");
 
-        public readonly Color4 Purple0 = Color4Extensions.FromHex(@"b299ff");
-        public readonly Color4 Purple1 = Color4Extensions.FromHex(@"8c66ff");
-        public readonly Color4 Purple2 = Color4Extensions.FromHex(@"7047eb");
-        public readonly Color4 Purple3 = Color4Extensions.FromHex(@"5933cc");
-        public readonly Color4 Purple4 = Color4Extensions.FromHex(@"3d2e6b");
+        public readonly Color4 Purple0 = Color4Extensions.FromHex(@"f0dcbe");
+        public readonly Color4 Purple1 = Color4Extensions.FromHex(@"d6b685");
+        public readonly Color4 Purple2 = Color4Extensions.FromHex(@"bd9862");
+        public readonly Color4 Purple3 = Color4Extensions.FromHex(@"997644");
+        public readonly Color4 Purple4 = Color4Extensions.FromHex(@"4f3c23");
 
         public readonly Color4 Blue0 = Color4Extensions.FromHex(@"99ddff");
         public readonly Color4 Blue1 = Color4Extensions.FromHex(@"66ccff");
@@ -457,7 +457,7 @@ namespace osu.Game.Graphics
         #endregion
 
         // Content Background
-        public readonly Color4 B5 = Color4Extensions.FromHex(@"222a28");
+        public readonly Color4 B5 = Color4Extensions.FromHex(@"191714");
 
         public readonly Color4 RedLighter = Color4Extensions.FromHex(@"ffeded");
         public readonly Color4 RedLight = Color4Extensions.FromHex(@"ed7787");
@@ -465,13 +465,13 @@ namespace osu.Game.Graphics
         public readonly Color4 RedDark = Color4Extensions.FromHex(@"ba0011");
         public readonly Color4 RedDarker = Color4Extensions.FromHex(@"870000");
 
-        public readonly Color4 ChatBlue = Color4Extensions.FromHex(@"17292e");
+        public readonly Color4 ChatBlue = Color4Extensions.FromHex(@"29241E");
 
-        public readonly Color4 ContextMenuGray = Color4Extensions.FromHex(@"223034");
+        public readonly Color4 ContextMenuGray = Color4Extensions.FromHex(@"29241E");
 
         public Color4 SpotlightColour => Green2;
         public Color4 FeaturedArtistColour => Blue2;
 
-        public Color4 DangerousButtonColour => Pink3;
+        public Color4 DangerousButtonColour => Red3;
     }
 }

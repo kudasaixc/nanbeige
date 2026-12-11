@@ -10,9 +10,9 @@ namespace osu.Web
     public partial class XcOsuGame : OsuGame
     {
         /// <summary>
-        /// The page origin (e.g. https://osu.xcsoftworks.com). All online services are served from the same origin.
+        /// The page origin (e.g. https://nanbeige.xcsoftworks.com). All online services are served from the same origin by nanbeige!sakatoki.
         /// </summary>
-        public static string Origin => Environment.GetEnvironmentVariable("XC_ORIGIN")?.TrimEnd('/') ?? "https://osu.xcsoftworks.com";
+        public static string Origin => Environment.GetEnvironmentVariable("XC_ORIGIN")?.TrimEnd('/') ?? "https://nanbeige.xcsoftworks.com";
 
         public XcOsuGame()
             : base(Array.Empty<string>())
@@ -61,9 +61,9 @@ namespace osu.Web
             {
                 string message = state.NewValue switch
                 {
-                    osu.Game.Online.API.APIState.Online => "Connected to the xc osu private server. Eligible scores are submitted to xc osu only, not to the official osu! servers.",
-                    osu.Game.Online.API.APIState.Offline => "You are not signed in to xc osu. Sign in to submit eligible scores to the xc osu private server.",
-                    osu.Game.Online.API.APIState.Failing => "Connection to the xc osu private server interrupted. Score submission may be unavailable until the connection is restored.",
+                    osu.Game.Online.API.APIState.Online => "Connected to nanbeige!sakatoki. Eligible scores are submitted to nanbeige!sakatoki.",
+                    osu.Game.Online.API.APIState.Offline => "You are not signed in to nanbeige!sakatoki. Sign in to submit eligible scores.",
+                    osu.Game.Online.API.APIState.Failing => "Connection to nanbeige!sakatoki interrupted. Score submission may be unavailable until the connection is restored.",
                     _ => null,
                 };
                 if (message != null)
@@ -116,7 +116,7 @@ namespace osu.Web
         public override void SetHost(GameHost host)
         {
             base.SetHost(host);
-            host.Window.Title = "xc-osu!";
+            host.Window.Title = "Nanbeige!";
         }
     }
 

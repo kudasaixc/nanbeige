@@ -12,12 +12,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Eternal thanks to you for supporting osu!"
         /// </summary>
-        public static LocalisableString ThankYouForSupporting => new TranslatableString(getKey(@"thank_you_for_supporting"), @"Eternal thanks to you for supporting xc-osu!");
+        public static LocalisableString ThankYouForSupporting => new TranslatableString(getKey(@"thank_you_for_supporting"), @"Eternal thanks to you for supporting Nanbeige!");
 
         /// <summary>
         /// "Consider becoming an [osu!supporter]({0}) to help support osu!'s development"
         /// </summary>
-        public static LocalisableString ConsiderBecomingASupporter(string url) => new TranslatableString(getKey(@"consider_becoming_a_supporter"), @"Consider becoming an [xc-osu!supporter]({0}) to help support xc-osu!'s development", url);
+        public static LocalisableString ConsiderBecomingASupporter(string url) => new TranslatableString(getKey(@"consider_becoming_a_supporter"), @"Consider becoming an [Nanbeige!supporter]({0}) to help support Nanbeige!'s development", url);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

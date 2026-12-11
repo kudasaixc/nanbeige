@@ -148,7 +148,7 @@ export class StatusController {
         <div>
           <p class="st-kicker">${esc(L('TABLEAU DE BORD TECHNIQUE · TRANSPARENCE & VIE PRIVÉE', 'ENGINEERING STATUS · TRANSPARENCY & PRIVACY'))}</p>
           <h1 class="title">${esc(this.t('nav.status'))}</h1>
-          <p class="muted st-lead">${esc(L('Avancement du portage, préservation des sources osu!lazer, benchmarks officiels, performances communautaires protégées et diagnostics locaux de cet appareil.', 'Port completion, upstream osu!lazer source preservation, official benchmarks, privacy-preserving community performance and local diagnostics for this device.'))}</p>
+          <p class="muted st-lead">${esc(L('Avancement du moteur, benchmarks officiels, performances communautaires protégées et diagnostics locaux de cet appareil pour Nanbeige! et nanbeige!sakatoki.', 'Engine status, official benchmarks, privacy-preserving community performance and local diagnostics for this device on Nanbeige! and nanbeige!sakatoki.'))}</p>
         </div>
         <nav class="st-subnav" aria-label="${esc(L('Sections de la page État', 'Status page sections'))}">
           <a href="#st-overview">${esc(L('Aperçu', 'Overview'))}</a>
@@ -172,10 +172,10 @@ export class StatusController {
             <h3>${esc(L('Version publique & ressources', 'Current build & resources'))}</h3>
             <dl id="st-build-summary" class="st-kv"></dl>
             <div class="st-links">
-              <a class="btn-sm" href="https://osu.xcsoftworks.com/web/home/changelog" target="_blank" rel="noopener">${esc(L('Journal des modifications', 'Changelog'))}</a>
-              <a class="btn-sm" href="https://osu.xcsoftworks.com/web/wiki" target="_blank" rel="noopener">${esc(L('Documentation / Wiki', 'Documentation / Wiki'))}</a>
-              <a class="btn-sm" href="https://osu.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a>
-              <a class="btn-sm" href="https://github.com/kudasaixc/xc-osu" target="_blank" rel="noopener">GitHub</a>
+              <a class="btn-sm" href="https://nanbeige.xcsoftworks.com/web/home/changelog" target="_blank" rel="noopener">${esc(L('Journal des modifications', 'Changelog'))}</a>
+              <a class="btn-sm" href="https://nanbeige.xcsoftworks.com/web/wiki" target="_blank" rel="noopener">${esc(L('Documentation / Wiki', 'Documentation / Wiki'))}</a>
+              <a class="btn-sm" href="https://nanbeige.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a>
+              <a class="btn-sm" href="https://github.com/kudasaixc/nanbeige" target="_blank" rel="noopener">GitHub</a>
             </div>
           </article>
           <article class="st-card st-card-wide">
@@ -222,7 +222,7 @@ export class StatusController {
         <details class="st-metric-guide">
           <summary>${esc(L('Comprendre nos métriques (cadence de rendu ≠ fréquence de mise à jour ≠ FPS affichés)', 'Metric definitions (render cadence vs engine update rate vs presented FPS)'))}</summary>
           <dl class="st-def-grid">
-            <div><dt>${esc(L('Fréquence de mise à jour moteur (Hz)', 'Engine update frequency (Hz)'))}</dt><dd>${esc(L('Cadence de la logique de jeu et des entrées osu!lazer (jusqu’à 360 Hz en partie). Ce n’est PAS les FPS affichés.', 'osu!lazer game logic & input tick rate (up to 360 Hz in gameplay). This is NOT displayed FPS.'))}</dd></div>
+            <div><dt>${esc(L('Fréquence de mise à jour moteur (Hz)', 'Engine update frequency (Hz)'))}</dt><dd>${esc(L('Cadence de la logique de jeu et des entrées Nanbeige! (jusqu’à 360 Hz en partie). Ce n’est PAS les FPS affichés.', 'Nanbeige! game logic & input tick rate (up to 360 Hz in gameplay). This is NOT displayed FPS.'))}</dd></div>
             <div><dt>${esc(L('Cadence de soumission de rendu (Hz)', 'Render submission cadence (Hz)'))}</dt><dd>${esc(L('Trames WebGL2 soumises par le worker de rendu au compositeur navigateur, bornées par requestAnimationFrame et l’écran.', 'WebGL2 frames submitted by the draw worker to the browser compositor, bounded by requestAnimationFrame and the display.'))}</dd></div>
             <div><dt>${esc(L('FPS présentés (images distinctes)', 'Presented FPS (unique frames)'))}</dt><dd>${esc(L('Images réellement nouvelles présentées à l’écran, hors images répétées lorsque l’état du jeu n’a pas changé.', 'Distinct newly updated frames presented on screen, excluding repeated frames when game state did not change.'))}</dd></div>
             <div><dt>${esc(L('Percentiles P50 / P95 / P99', 'P50 / P95 / P99 percentiles'))}</dt><dd>${esc(L('Plages calculées en fusionnant des histogrammes exacts à 26 tranches (jamais par moyenne de percentiles). Démarrage et onglets masqués exclus du gameplay.', 'Ranges computed from merged 26-bucket histograms (never averaged session percentiles). Startup and hidden tabs excluded from gameplay.'))}</dd></div>
@@ -367,7 +367,7 @@ export class StatusController {
       const lz = this.buildData?.lazer || {};
       const rows = [
         [L('Build public', 'Public build'), this.launcher.build || '-'],
-        ['osu!lazer', lz.release ? `${lz.release}${lz.ahead ? ' (+' + lz.ahead + ')' : ''}` : '-'],
+        ['Nanbeige!', lz.release ? `${lz.release}${lz.ahead ? ' (+' + lz.ahead + ')' : ''}` : '-'],
         ['osu-framework', this.buildData?.framework || '-'],
         ['Realm', this.buildData?.realm || '-'],
         [L('Prérequis navigateur', 'Browser requirements'), 'WebGL2 · SharedArrayBuffer · COOP/COEP'],
@@ -414,13 +414,13 @@ export class StatusController {
       </div>
       <div class="st-comp-bar" role="img" aria-label="${esc(L('Composition du code source compté', 'Counted source code composition'))}">
         <i style="width:${upShare.toFixed(2)}%;background:var(--l-accent)"></i>
-        <i style="width:${inTreeShare.toFixed(2)}%;background:#5cb8ff"></i>
-        <i style="width:${standaloneShare.toFixed(2)}%;background:#66cc88"></i>
+        <i style="width:${inTreeShare.toFixed(2)}%;background:#8FB8D0"></i>
+        <i style="width:${standaloneShare.toFixed(2)}%;background:#92C98A"></i>
       </div>
       <div class="st-counts-row small">
         <span><i class="swatch" style="background:var(--l-accent)"></i>${esc(L('Sources upstream intactes', 'Untouched upstream'))}: ${nf(b.upstreamKept)} (${pct(upShare)} %)</span>
-        <span><i class="swatch" style="background:#5cb8ff"></i>${esc(L('Ajouts dans les arbres upstream', 'Additions in upstream trees'))}: ${nf(b.portInUpstreamTrees)} (${pct(inTreeShare)} %)</span>
-        <span><i class="swatch" style="background:#66cc88"></i>${esc(L('Code spécifique xc-osu!', 'Standalone xc-osu! code'))}: ${nf(b.portStandalone)} (${pct(standaloneShare)} %)</span>
+        <span><i class="swatch" style="background:#8FB8D0"></i>${esc(L('Ajouts dans les arbres upstream', 'Additions in upstream trees'))}: ${nf(b.portInUpstreamTrees)} (${pct(inTreeShare)} %)</span>
+        <span><i class="swatch" style="background:#92C98A"></i>${esc(L('Code spécifique Nanbeige!', 'Standalone Nanbeige! code'))}: ${nf(b.portStandalone)} (${pct(standaloneShare)} %)</span>
       </div>
       <table class="trees">
         <thead><tr><th>${esc(this.t('build.tree'))}</th><th>${esc(this.t('build.keptcol'))}</th><th class="num">${esc(L('Modifiées / Total', 'Changed / Total'))}</th><th class="num">${esc(L('Ajoutées', 'Added'))}</th></tr></thead>
@@ -439,9 +439,9 @@ export class StatusController {
         <ul>
           <li>${esc(L('Dépôts inclus : osu!lazer (osu.Game, osu.Game.Rulesets.Osu), osu-framework (osu.Framework), realm-core (src/realm) et realm-dotnet (Realm, wrappers/src).', 'Repositories included: osu!lazer (osu.Game, osu.Game.Rulesets.Osu), osu-framework (osu.Framework), realm-core (src/realm) and realm-dotnet (Realm, wrappers/src).'))}</li>
           <li>${esc(L('Fichiers comptés : uniquement les sources expédiées (.cs, .c, .h, .cpp, .hpp). Les tests, benchmarks, templates et têtes desktop/mobile (Desktop, Android, iOS) sont exclus.', 'Files counted: shipped source files only (.cs, .c, .h, .cpp, .hpp). Tests, benchmarks, templates and desktop/mobile platform heads are excluded.'))}</li>
-          <li>${esc(L('Lignes modifiées : suppressions/réécritures mesurées par git diff --numstat par rapport au commit upstream HEAD. Lignes ajoutées : insertions dans ces arbres + code autonome xc-osu! (hôte web, xcbass, serveur, outils).', 'Modified lines: deletions/rewrites measured via git diff --numstat against upstream HEAD. Added lines: insertions in upstream trees plus standalone xc-osu! code (web host, xcbass, server, tooling).'))}</li>
+          <li>${esc(L('Lignes modifiées : suppressions/réécritures mesurées par git diff --numstat par rapport au commit upstream HEAD. Lignes ajoutées : insertions dans ces arbres + code autonome Nanbeige! (hôte web, xcbass, nanbeige!sakatoki, outils).', 'Modified lines: deletions/rewrites measured via git diff --numstat against upstream HEAD. Added lines: insertions in upstream trees plus standalone Nanbeige! code (web host, xcbass, nanbeige!sakatoki, tooling).'))}</li>
           <li>${esc(L('Bibliothèques tierces vendored exclues (ex. décodeurs tiers, SQLite, node_modules, sorties de compilation).', 'Vendored third-party libraries, node_modules and build outputs are excluded.'))}</li>
-          <li><strong>${esc(L('Nuance importante :', 'Important note:'))}</strong> ${esc(L(`Conserver ${pct(b.keptPct)} % des lignes upstream sélectionnées ne signifie pas que ${pct(b.keptPct)} % de toute l’application web est identique à l’upstream : xc-osu! ajoute ${nf(b.portLines)} lignes dédiées au portage navigateur, au moteur audio xcbass, au launcher et au serveur.`, `Keeping ${pct(b.keptPct)}% of selected upstream lines untouched does not mean ${pct(b.keptPct)}% of the entire web application is identical to upstream: xc-osu! adds ${nf(b.portLines)} lines of browser host, xcbass audio, launcher and server code.`))}</li>
+          <li><strong>${esc(L('Nuance importante :', 'Important note:'))}</strong> ${esc(L(`Conserver ${pct(b.keptPct)} % des lignes upstream sélectionnées ne signifie pas que ${pct(b.keptPct)} % de toute l’application web est identique à l’upstream : Nanbeige! ajoute ${nf(b.portLines)} lignes dédiées au client navigateur, au moteur audio xcbass, au launcher et au serveur nanbeige!sakatoki.`, `Keeping ${pct(b.keptPct)}% of selected upstream lines untouched does not mean ${pct(b.keptPct)}% of the entire web application is identical to upstream: Nanbeige! adds ${nf(b.portLines)} lines of browser host, xcbass audio, launcher and nanbeige!sakatoki server code.`))}</li>
         </ul>
       </details>`;
   }
@@ -685,8 +685,8 @@ export class StatusController {
       </div>
       <div class="st-links">
         <button type="button" class="btn-sm" data-goto="options">${esc(L('Options du launcher', 'Launcher privacy settings'))}</button>
-        <a class="btn-sm" href="https://osu.xcsoftworks.com/web/home/account/edit#telemetry" target="_blank" rel="noopener">${esc(L('Réglages du compte', 'Account settings'))}</a>
-        <a class="btn-sm" href="https://osu.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a>
+        <a class="btn-sm" href="https://nanbeige.xcsoftworks.com/web/home/account/edit#telemetry" target="_blank" rel="noopener">${esc(L('Réglages du compte', 'Account settings'))}</a>
+        <a class="btn-sm" href="https://nanbeige.xcsoftworks.com/web/wiki/Privacy" target="_blank" rel="noopener">${esc(L('Politique de confidentialité', 'Privacy policy'))}</a>
       </div>`;
     const tog = box.querySelector('#st-telemetry-toggle');
     tog.onchange = () => {

@@ -18,7 +18,7 @@ export const xcLog = {
     const blob = new Blob([this.text()], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `xc-osu-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+    a.download = `nanbeige-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   },

@@ -93,11 +93,11 @@ export async function exportBackup({ build = '', password = '', onProgress } = {
   if (!window.confirm('Cette sauvegarde contient les données du jeu et peut contenir des identifiants de connexion. Conservez-la dans un emplacement privé et ne la partagez pas. Continuer ?')) throw new BackupError('aborted');
   if (typeof CompressionStream === 'undefined') throw new BackupError('unsupported');
   const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
-  const name = `xc-osu-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${BACKUP_EXTENSION}`;
+  const name = `nanbeige-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${BACKUP_EXTENSION}`;
 
   let file = null;
   if (window.showSaveFilePicker) {
-    try { file = await (await showSaveFilePicker({ suggestedName: name, types: [{ description: 'xc-osu! backup', accept: { 'application/octet-stream': [BACKUP_EXTENSION] } }] })).createWritable(); }
+    try { file = await (await showSaveFilePicker({ suggestedName: name, types: [{ description: 'Nanbeige! backup', accept: { 'application/octet-stream': [BACKUP_EXTENSION] } }] })).createWritable(); }
     catch (e) { if (e?.name === 'AbortError') throw new BackupError('aborted'); file = null; }
   }
 
@@ -126,7 +126,7 @@ export async function exportBackup({ build = '', password = '', onProgress } = {
     const settings = {};
     for (const k of SETTINGS_KEYS) { try { const v = localStorage.getItem(k); if (v != null) settings[k] = v; } catch { } }
     const enc = new TextEncoder();
-    const header = enc.encode(JSON.stringify({ app: 'xc-osu!', version: VERSION, created: d.toISOString(), build, entries: totalCount, localStorage: settings }));
+    const header = enc.encode(JSON.stringify({ app: 'Nanbeige!', version: VERSION, created: d.toISOString(), build, entries: totalCount, localStorage: settings }));
 
     let preamble = new Uint8Array(10);
     preamble.set(enc.encode(MAGIC)); preamble[8] = VERSION; preamble[9] = FLAG_GZIP;
@@ -254,7 +254,7 @@ async function walk(file, withContents, entry, password = '') {
     const hl = await r.u32();
     if (!hl || hl > MAX_HEADER) throw new BackupError('format');
     const header = JSON.parse(dec.decode(await r.read(hl)));
-    if (header?.app !== 'xc-osu!') throw new BackupError('format');
+    if (header?.app !== 'Nanbeige!' && header?.app !== 'xc-osu!') throw new BackupError('format');
     let count = 0, totalBytes = 0, nameBytes = 0;
     const paths = new Set();
     for (;;) {

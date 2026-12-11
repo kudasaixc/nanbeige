@@ -44,7 +44,7 @@ const openOptions = async () => {
 
 try {
   await openOptions();
-  check(await page.getAttribute('#ln-site', 'href') === 'https://osu.xcsoftworks.com/web/', 'website link in the rail');
+  check(await page.getAttribute('#ln-site', 'href') === 'https://nanbeige.xcsoftworks.com/web/', 'website link in the rail');
 
   // nothing stored yet
   await page.evaluate(() => { window.showSaveFilePicker = undefined; });

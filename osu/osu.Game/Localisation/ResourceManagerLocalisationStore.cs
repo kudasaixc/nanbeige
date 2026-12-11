@@ -27,13 +27,29 @@ namespace osu.Game.Localisation
         {
         }
 
+        private static readonly System.Text.RegularExpressions.Regex mode_standard_regex =
+            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!(?:standard|std)\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        private static readonly System.Text.RegularExpressions.Regex mode_taiko_regex =
+            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!taiko\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        private static readonly System.Text.RegularExpressions.Regex mode_catch_regex =
+            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!catch\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        private static readonly System.Text.RegularExpressions.Regex mode_mania_regex =
+            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!mania\b", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         private static readonly System.Text.RegularExpressions.Regex branding_regex =
-            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!(?!stable|mania|taiko|catch|standard|std|web)", System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"(?<![\w-])osu!(?:lazer)?(?!stable|web)", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>
-        /// xc-osu!: every translated string names the game "xc-osu!" (ruleset names and osu!stable are kept as-is).
+        /// Nanbeige!: every translated string names the game "Nanbeige!" and modes Standard / Taiko / Catch / Mania.
         /// </summary>
-        public static string? Branding(string? text) => text == null ? null : branding_regex.Replace(text, "xc-osu!");
+        public static string? Branding(string? text)
+        {
+            if (text == null) return null;
+            text = mode_standard_regex.Replace(text, "Standard");
+            text = mode_taiko_regex.Replace(text, "Taiko");
+            text = mode_catch_regex.Replace(text, "Catch");
+            text = mode_mania_regex.Replace(text, "Mania");
+            return branding_regex.Replace(text, "Nanbeige!");
+        }
 
         public string? Get(string lookup)
         {

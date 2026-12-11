@@ -47,13 +47,13 @@ namespace osu.Game.Overlays
                     return 200;
 
                 case OverlayColourScheme.Purple:
-                    return 255;
+                    return 42;
 
                 case OverlayColourScheme.Plum:
-                    return 320;
+                    return 28;
 
                 case OverlayColourScheme.Pink:
-                    return 333;
+                    return 37;
             }
         }
     }

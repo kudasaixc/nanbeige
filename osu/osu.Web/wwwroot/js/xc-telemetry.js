@@ -173,7 +173,7 @@ export function startTelemetry(options, build, log) {
     }
     return out.join('\n');
   };
-  const FATAL = /thread handle : 0x|\* Assertion|RuntimeError|Aborted\(|\babort\(|signature mismatch|out of bounds|unreachable|out of memory|\[launch\] xc-osu! crashed|runtime start failed|uncaught: |SIGSEGV|SIGABRT|Unhandled exception|mono_wasm_.*fail/i;
+  const FATAL = /thread handle : 0x|\* Assertion|RuntimeError|Aborted\(|\babort\(|signature mismatch|out of bounds|unreachable|out of memory|\[launch\] (?:Nanbeige!|xc-osu!) crashed|runtime start failed|uncaught: |SIGSEGV|SIGABRT|Unhandled exception|mono_wasm_.*fail/i;
   const categorize = (text) => FATAL.test(text) ? 'crash' : /webgl|shader|texture|framebuffer|\bGL_[A-Z]/i.test(text) ? 'graphics'
     : /audio|\bbass\b/i.test(text) ? 'audio' : /memory|heap|alloc/i.test(text) ? 'memory' : 'runtime';
 

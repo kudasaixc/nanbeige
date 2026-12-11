@@ -17,7 +17,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "osu! is running in exclusive fullscreen, guaranteeing low latency!"
         /// </summary>
-        public static LocalisableString OsuIsRunningExclusiveFullscreen => new TranslatableString(getKey(@"osu_is_running_exclusive_fullscreen"), @"xc-osu! is running in exclusive fullscreen, guaranteeing low latency!");
+        public static LocalisableString OsuIsRunningExclusiveFullscreen => new TranslatableString(getKey(@"osu_is_running_exclusive_fullscreen"), @"Nanbeige! is running in exclusive fullscreen, guaranteeing low latency!");
 
         /// <summary>
         /// "Unable to run in exclusive fullscreen. You may experience some input latency."

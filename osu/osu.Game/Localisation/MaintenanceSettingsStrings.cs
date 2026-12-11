@@ -42,7 +42,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "The target directory already seems to have an osu! install. Use that data instead? osu! will restart."
         /// </summary>
-        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"The target directory already seems to have an xc-osu! install. Use that data instead? xc-osu! will restart.");
+        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"The target directory already seems to have a Nanbeige! install. Use that data instead? Nanbeige! will restart.");
 
         /// <summary>
         /// "Delete ALL beatmaps"

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-10T14:27:41+00:00",
+ "generated": "2026-12-11T13:22:05+00:00",
  "lazer": {
   "release": "2026.1026.0",
   "ahead": 37,
@@ -13,9 +13,9 @@
    "name": "osu!lazer",
    "files": 2991,
    "upstream": 355625,
-   "changed": 316,
-   "added": 1914,
-   "touched": 87,
+   "changed": 397,
+   "added": 2015,
+   "touched": 95,
    "created": 4
   },
   {
@@ -47,10 +47,10 @@
   }
  ],
  "upstreamLines": 670780,
- "upstreamKept": 670263,
- "keptPct": 99.92,
- "portLines": 37343,
- "portInUpstreamTrees": 8288,
- "portStandalone": 29055,
- "upstreamShareOfBuild": 94.72
+ "upstreamKept": 670182,
+ "keptPct": 99.91,
+ "portLines": 38588,
+ "portInUpstreamTrees": 8389,
+ "portStandalone": 30199,
+ "upstreamShareOfBuild": 94.56
 }

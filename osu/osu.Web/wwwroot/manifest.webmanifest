@@ -1,7 +1,7 @@
 {
-  "name": "xc-osu!",
-  "short_name": "xc-osu!",
-  "description": "osu!lazer in your browser: web port by xc softworks (kudasaixc)",
+  "name": "Nanbeige!",
+  "short_name": "Nanbeige!",
+  "description": "Nanbeige!: browser rhythm game powered by nanbeige!sakatoki (xc softworks / kudasaixc)",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
@@ -9,8 +9,8 @@
     "fullscreen",
     "standalone"
   ],
-  "background_color": "#000000",
-  "theme_color": "#ff66aa",
+  "background_color": "#191714",
+  "theme_color": "#E3C9A0",
   "icons": [
     {
       "src": "icon.svg",

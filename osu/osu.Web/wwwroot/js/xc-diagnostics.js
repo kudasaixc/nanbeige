@@ -83,7 +83,7 @@ export function formatDiagnosticText(report) {
   const r = sanitizeDiagnosticReport(report);
   const fmtBytes = (b) => b == null ? '-' : b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
   const lines = [
-    '=== xc-osu! Local Device Diagnostics ===',
+    '=== Nanbeige! Local Device Diagnostics ===',
     `Generated: ${r.generatedAt}`,
     `Build: ${r.build}`,
     `GPU: ${r.hardware.gpuRenderer}${r.hardware.softwareRenderer ? ' [SOFTWARE RENDERER]' : ''}`,
@@ -342,7 +342,7 @@ export function openDiagnosticExportDialog(rawDiag, t) {
     const url = URL.createObjectURL(new Blob([jsonView], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `xc-osu-local-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `nanbeige-local-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     status.textContent = L('Rapport JSON téléchargé.', 'JSON report downloaded.');

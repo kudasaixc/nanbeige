@@ -1,6 +1,40 @@
 {
- "updated": "2026-12-05",
+ "updated": "2026-12-11",
  "posts": [
+  {
+   "date": "2026-12-11",
+   "tag": "update",
+   "title": {
+    "fr": "Menus jusqu’à 6x plus rapides, démarrage OPFS éclair et pause en arrière-plan",
+    "en": "Up to 6x faster menus, fast OPFS startup and background-tab pause"
+   },
+   "body": {
+    "fr": "Rendu WebGL2 100 % AOT natif, atlas 2048x2048, index OPFS persistant, mise en pause du rendu quand l’onglet est caché, calcul de pp en direct sans allocation et vérification des replays améliorée.",
+    "en": "Native AOT WebGL2 vertex and uniform fast paths, 2048x2048 desktop atlases, persisted OPFS size index, automatic hidden-tab render pause, zero-alloc live pp calculation and cleaner replay verification."
+   },
+   "items": [
+    {
+     "fr": "Sélection de musiques et panneaux 3 à 6,7 fois plus rapides : chemins WebGL2 en AOT natif, atlas 2048x2048, 50 à 67 % d’appels de dessin en moins et plus de 90 % de changements de texture en moins",
+     "en": "Song select and overlays 3x to 6.7x faster: native AOT WebGL2 fast paths, 2048x2048 desktop atlases, 50 to 67% fewer draw calls and over 90% fewer texture binds"
+    },
+    {
+     "fr": "Index persistant OPFS (.xc-index) : l’initialisation d’une grosse bibliothèque au démarrage passe d’environ 1,2 s à environ 0,25 s à chaud",
+     "en": "Persisted OPFS size index (.xc-index): storage startup on large libraries drops from ~1.2 s down to ~0.25 s on warm visits"
+    },
+    {
+     "fr": "Pause automatique du rendu WebGL2 lorsque l’onglet est caché ou réduit : 0 charge GPU en arrière-plan et près de 80 % de CPU en moins, reprise immédiate au retour",
+     "en": "Automatic WebGL2 render pause while the tab is hidden or minimized: zero background GPU work and nearly 80% lower hidden CPU usage, resuming instantly on focus"
+    },
+    {
+     "fr": "Calcul de difficulté en direct sans allocation (-90 % d’allocations temporaires), FFT audio sans verrou dans xcbass et pic mémoire WASM réduit de 100 à 200 Mo",
+     "en": "Zero-allocation live difficulty calculation (90% fewer temporary allocations), lock-free xcbass audio FFT and 100 to 200 MB lower peak WASM memory"
+    },
+    {
+     "fr": "Vérification asynchrone des replays améliorée (état Vérification affiché sur le site, médailles classées débloquées après validation, mise à jour en direct des stats) et bouton Effacer les données du moteur dans le lanceur",
+     "en": "Improved async replay verification (Verifying status on the website, ranked medals unlocked after verification, live stats refresh) plus the Wipe engine data button in the launcher"
+    }
+   ]
+  },
   {
    "date": "2026-12-05",
    "tag": "privacy",
@@ -22,8 +56,8 @@
      "en": "Strict separation between developer-published official benchmarks and aggregated community statistics (min. 10 distinct contributors, 30 qualifying sessions, 24h delay)"
     },
     {
-     "fr": "Nouvelle section « Ton appareil — Diagnostics locaux » avec copie et export nettoyés inspectables avant partage",
-     "en": "New “Your device — Local diagnostics” section with inspectable, sanitized copy and export report"
+     "fr": "Nouvelle section « Ton appareil : Diagnostics locaux » avec copie et export nettoyés inspectables avant partage",
+     "en": "New “Your device: Local diagnostics” section with inspectable, sanitized copy and export report"
     }
    ]
   },
@@ -104,8 +138,8 @@
      "en": "Built-in textures, sounds and tracks loaded on demand from cache: lower memory use and faster boot"
     },
     {
-     "fr": "Défilement plus fluide dans osu!direct et les profils, et correction du plantage après la saisie du code 2FA",
-     "en": "Smoother scrolling in osu!direct and profiles, and fixed the crash right after entering a 2FA code"
+     "fr": "Défilement plus fluide dans le catalogue de beatmaps et les profils, et correction du plantage après la saisie du code 2FA",
+     "en": "Smoother scrolling in the beatmap listing and profiles, and fixed the crash right after entering a 2FA code"
     },
     {
      "fr": "Suggestion automatique du préréglage « Petite config » sur les machines modestes",
@@ -139,8 +173,8 @@
    "date": "2026-11-16",
    "tag": "update",
    "title": {
-    "fr": "osu!taiko, osu!catch et osu!mania",
-    "en": "osu!taiko, osu!catch and osu!mania"
+    "fr": "Taiko, Catch et Mania",
+    "en": "Taiko, Catch and Mania"
    },
    "body": {
     "fr": "Les quatre modes de jeu sont jouables dans le navigateur, avec scores, pp, classements, médailles et spectateur pour chacun.",
@@ -156,8 +190,8 @@
      "en": "Beatmaps imported before this version are re-read once to recover their real mode and recompute their stars"
     },
     {
-     "fr": "Conversions : une beatmap osu! se joue dans les trois autres modes, comme dans lazer",
-     "en": "Converts: an osu! beatmap can be played in the three other modes, as in lazer"
+     "fr": "Conversions : une beatmap Standard se joue dans les trois autres modes",
+     "en": "Converts: a Standard beatmap can be played in the three other modes"
     },
     {
      "fr": "Le serveur calcule étoiles et pp, vérifie les replays et attribue des médailles dans chaque mode",
@@ -181,12 +215,12 @@
    "date": "2026-11-11",
    "tag": "site",
    "title": {
-    "fr": "xc-osu! a son site",
-    "en": "xc-osu! has its website"
+    "fr": "Nanbeige! a son site",
+    "en": "Nanbeige! has its website"
    },
    "body": {
-    "fr": "Profils, réglages du compte, classements, beatmaps, équipes, actualités, wiki et journal des modifications sont sur osu.xcsoftworks.com/web.",
-    "en": "Profiles, account settings, rankings, beatmaps, teams, news, wiki and changelog live at osu.xcsoftworks.com/web."
+    "fr": "Profils, réglages du compte, classements, beatmaps, équipes, actualités, wiki et journal des modifications sont sur nanbeige.xcsoftworks.com/web.",
+    "en": "Profiles, account settings, rankings, beatmaps, teams, news, wiki and changelog live at nanbeige.xcsoftworks.com/web."
    }
   },
   {
@@ -229,7 +263,7 @@
    "name": { "fr": "Rendu WebGL2 (OffscreenCanvas)", "en": "WebGL2 rendering (OffscreenCanvas)" },
    "weight": 3,
    "status": "done",
-   "note": { "fr": "Worker dédié, batching et renderbuffers persistants", "en": "Dedicated worker, command batching and persistent renderbuffers" }
+   "note": { "fr": "Worker dédié, chemins AOT natifs, batching, atlas 2048x2048 et pause onglet caché", "en": "Dedicated worker, native AOT paths, batching, 2048x2048 atlases and hidden-tab pause" }
   },
   {
    "name": { "fr": "Multithreading WebAssembly", "en": "WebAssembly multithreading" },
@@ -252,7 +286,7 @@
    "name": { "fr": "Stockage local (IndexedDB + OPFS)", "en": "Local storage (IndexedDB + OPFS)" },
    "weight": 2,
    "status": "done",
-   "note": { "fr": "Fichiers sur disque OPFS, migration auto, sauvegardes .xcbak", "en": "Disk-backed OPFS files, auto-migration, .xcbak backups" }
+   "note": { "fr": "Fichiers sur disque OPFS avec index rapide (.xc-index), sauvegardes .xcbak et nettoyage cache moteur", "en": "Disk-backed OPFS files with fast index (.xc-index), .xcbak backups and engine cache wipe" }
   },
   {
    "name": { "fr": "Clavier, souris, tactile, manette", "en": "Keyboard, mouse, touch, gamepad" },
@@ -288,16 +322,16 @@
    "note": { "fr": "Implémenté via SignalR ; stabilité longue durée multi-navigateurs en validation", "en": "Implemented over SignalR; long-session cross-browser stability under validation" }
   },
   {
-   "name": { "fr": "Modes osu!taiko / osu!catch / osu!mania", "en": "osu!taiko / osu!catch / osu!mania modes" },
+   "name": { "fr": "Modes Taiko / Catch / Mania", "en": "Taiko / Catch / Mania modes" },
    "weight": 3,
    "status": "validating",
-   "note": { "fr": "Jouables avec pp, classements, médailles et replays ; quick/ranked réservés à osu! et validation continue", "en": "Playable with pp, rankings, medals and replays; quick/ranked stay osu!-only and validation continues" }
+   "note": { "fr": "Jouables avec pp, classements, médailles et replays ; quick/ranked réservés à Standard et validation continue", "en": "Playable with pp, rankings, medals and replays; quick/ranked stay Standard-only and validation continues" }
   },
   {
-   "name": { "fr": "Vidéos (storyboards, fonds)", "en": "Video (storyboards, backgrounds)" },
+   "name": { "fr": "Storyboards et vidéos de fond", "en": "Storyboards and background videos" },
    "weight": 1,
-   "status": "todo",
-   "note": { "fr": "FFmpeg n’est pas porté ; les maps se lancent sans la vidéo", "en": "FFmpeg is not ported; beatmaps play without video" }
+   "status": "partial",
+   "note": { "fr": "Les storyboards fonctionnent ; seules les pistes vidéo FFmpeg (.mp4/.avi) sont ignorées sans empêcher de jouer la map", "en": "Storyboards work normally; only FFmpeg video tracks (.mp4/.avi) are skipped without blocking beatmap playback" }
   },
   {
    "name": { "fr": "Build AOT (WebAssembly natif)", "en": "AOT build (native WebAssembly)" },
@@ -338,20 +372,6 @@
   {
    "severity": "medium",
    "reviewed": "2026-12-05",
-   "title": { "fr": "Pas de lecture vidéo", "en": "No video playback" },
-   "impact": {
-    "fr": "Les vidéos de storyboard et d’arrière-plan sont ignorées (FFmpeg non porté). Les beatmaps qui contiennent une vidéo restent entièrement jouables.",
-    "en": "Storyboard and background videos are skipped (FFmpeg is not ported). Beatmaps that include video remain fully playable."
-   },
-   "workaround": {
-    "fr": "Aucune action requise : la vidéo est ignorée automatiquement sans planter le jeu.",
-    "en": "No action needed: video playback is skipped cleanly without crashing."
-   },
-   "body": { "fr": "Les vidéos de storyboard et de fond ne sont pas lues (FFmpeg non porté). Les beatmaps qui en ont une se jouent sans la vidéo.", "en": "Storyboard and background videos don’t play (FFmpeg not ported). Beatmaps that have one play without it." }
-  },
-  {
-   "severity": "medium",
-   "reviewed": "2026-12-05",
    "title": { "fr": "Validation Firefox, Safari et iOS incomplète", "en": "Incomplete Firefox, Safari and iOS validation" },
    "impact": {
     "fr": "Le moteur nécessite WebGL2, SharedArrayBuffer et l’isolation cross-origin. Les performances, la latence audio et la stabilité mémoire sur iOS Safari sont moins homogènes que sur Chromium PC.",
@@ -379,6 +399,20 @@
   },
   {
    "severity": "low",
+   "reviewed": "2026-12-11",
+   "title": { "fr": "Pistes vidéo FFmpeg ignorées (storyboards OK)", "en": "FFmpeg video tracks skipped (storyboards work)" },
+   "impact": {
+    "fr": "Les storyboards fonctionnent normalement et les beatmaps contenant une vidéo se jouent sans problème, mais les fichiers vidéo (.mp4/.avi) ne sont pas décodés (FFmpeg non porté).",
+    "en": "Storyboards work normally and beatmaps with videos play without issues, but embedded video files (.mp4/.avi) are not decoded (FFmpeg is not ported)."
+   },
+   "workaround": {
+    "fr": "Aucune action requise : la beatmap et son storyboard se lancent normalement sans la piste vidéo.",
+    "en": "No action needed: the beatmap and storyboard run normally without the video track."
+   },
+   "body": { "fr": "Les storyboards fonctionnent et les maps avec vidéo se jouent sans souci ; seuls les fichiers vidéo (.mp4/.avi) sont ignorés (FFmpeg non porté).", "en": "Storyboards work and beatmaps with video play fine; only embedded video files (.mp4/.avi) are skipped (FFmpeg not ported)." }
+  },
+  {
+   "severity": "low",
    "reviewed": "2026-12-05",
    "title": { "fr": "Maps de visualisation extrêmement denses (50★+)", "en": "Extreme dense visualisation beatmaps (50★+)" },
    "impact": {
@@ -396,14 +430,14 @@
    "reviewed": "2026-12-05",
    "title": { "fr": "taiko / catch / mania : modes rapides et classés", "en": "taiko / catch / mania: quick & ranked play" },
    "impact": {
-    "fr": "Les quatre modes sont jouables avec scores, pp, classements et médailles, mais Quick Play et Ranked Play restent réservés à osu! standard.",
-    "en": "All four modes support scores, pp, rankings and medals, but Quick Play and Ranked Play remain osu! standard only."
+    "fr": "Les quatre modes sont jouables avec scores, pp, classements et médailles, mais Quick Play et Ranked Play restent réservés à Standard.",
+    "en": "All four modes support scores, pp, rankings and medals, but Quick Play and Ranked Play remain Standard only."
    },
    "workaround": {
     "fr": "Utilise les salons multijoueur personnalisés ou les playlists pour jouer aux autres modes en ligne.",
     "en": "Use custom multiplayer rooms or playlists to play other modes online."
    },
-   "body": { "fr": "Les quatre modes sont jouables avec scores, pp, classements et médailles. Quick play et ranked play restent réservés à osu!, comme sur lazer.", "en": "All four modes are playable with scores, pp, rankings and medals. Quick play and ranked play stay osu!-only, as on lazer." }
+   "body": { "fr": "Les quatre modes sont jouables avec scores, pp, classements et médailles. Quick play et ranked play restent réservés à Standard.", "en": "All four modes are playable with scores, pp, rankings and medals. Quick play and ranked play stay Standard-only." }
   },
   {
    "severity": "low",
@@ -424,14 +458,14 @@
    "reviewed": "2026-12-05",
    "title": { "fr": "Forums, boutique et tournois absents", "en": "No forums, store or tournaments" },
    "impact": {
-    "fr": "Ces sections communautaires du site officiel ne font pas partie de xc-osu!.",
-    "en": "These official website sections are not part of xc-osu!."
+    "fr": "Ces sections communautaires du site officiel ne font pas partie de Nanbeige!.",
+    "en": "These official website sections are not part of Nanbeige!."
    },
    "workaround": {
     "fr": "Consulte le wiki sur le site web pour la documentation et le signalement de bugs.",
     "en": "Use the website wiki for documentation and issue reporting."
    },
-   "body": { "fr": "Ces parties du site officiel n’existent pas sur xc-osu!. Leurs liens mènent à une page qui l’explique ; pour signaler un problème, voir le wiki.", "en": "These parts of the official website do not exist on xc-osu!. Their links lead to a page saying so; to report a problem, see the wiki." }
+   "body": { "fr": "Ces parties du site officiel n’existent pas sur Nanbeige!. Leurs liens mènent à une page qui l’explique ; pour signaler un problème, voir le wiki.", "en": "These parts of the official website do not exist on Nanbeige!. Their links lead to a page saying so; to report a problem, see the wiki." }
   }
  ]
 }

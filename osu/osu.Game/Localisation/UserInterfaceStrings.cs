@@ -52,7 +52,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "osu! music theme"
         /// </summary>
-        public static LocalisableString OsuMusicTheme => new TranslatableString(getKey(@"osu_music_theme"), @"xc-osu! music theme");
+        public static LocalisableString OsuMusicTheme => new TranslatableString(getKey(@"osu_music_theme"), @"Nanbeige! music theme");
 
         /// <summary>
         /// "Intro sequence"
@@ -77,7 +77,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Changes to this setting will only apply with an active osu!supporter tag."
         /// </summary>
-        public static LocalisableString NotSupporterNote => new TranslatableString(getKey(@"not_supporter_note"), @"Changes to this setting will only apply with an active xc-osu!supporter tag.");
+        public static LocalisableString NotSupporterNote => new TranslatableString(getKey(@"not_supporter_note"), @"Changes to this setting will only apply with an active Nanbeige!supporter tag.");
 
         /// <summary>
         /// "Song Select"
