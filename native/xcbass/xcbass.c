@@ -1183,7 +1183,7 @@ EXPORT BOOL BASS_GetDeviceInfo(DWORD device, BASS_DEVICEINFO* info) {
   if (device > 2) return fail(E_DEVICE);
   if (info) {
     info->name = device == 0 ? "No sound" : device == 1 ? "Default" : "Web Audio (browser output)";
-    info->driver = device == 0 ? "" : "xc-osu! Web Audio";
+    info->driver = device == 0 ? "" : "Nanbeige! Web Audio";
     info->flags = 1 | (device >= 1 ? 2 : 0) | (g_inited[device] ? 4 : 0);
   }
   ok(); return TRUE;

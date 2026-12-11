@@ -235,7 +235,7 @@ namespace osu.Framework.Platform.Web
                 else Console.WriteLine(line);
             };
 
-            Logger.Log($"xc-osu! web host starting ({Environment.ProcessorCount} logical cores, {Environment.Version})", level: LogLevel.Important);
+            Logger.Log($"Nanbeige! web host starting ({Environment.ProcessorCount} logical cores, {Environment.Version})", level: LogLevel.Important);
             Logger.Log($"launcher: audio thread at {AudioThread.ActiveHz} Hz" + (forcedAudioHz == null ? " (1000 Hz in gameplay)" : string.Empty), level: LogLevel.Important);
         }
 

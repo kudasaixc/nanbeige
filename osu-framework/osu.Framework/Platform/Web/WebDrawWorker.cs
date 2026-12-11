@@ -56,7 +56,7 @@ namespace osu.Framework.Platform.Web
             workerTask.ContinueWith(t =>
             {
                 if (t.Exception != null)
-                    Console.Error.WriteLine("xc-osu! draw worker crashed: " + t.Exception);
+                    Console.Error.WriteLine("Nanbeige! draw worker crashed: " + t.Exception);
             });
         }
 
@@ -214,7 +214,7 @@ namespace osu.Framework.Platform.Web
             }
             catch (Exception e)
             {
-                Console.Error.WriteLine("xc-osu! draw worker queued work failed: " + e);
+                Console.Error.WriteLine("Nanbeige! draw worker queued work failed: " + e);
             }
             finally
             {
@@ -257,7 +257,7 @@ namespace osu.Framework.Platform.Web
             catch (Exception e)
             {
                 // never let an exception escape into the JS animation frame callback
-                Console.Error.WriteLine("xc-osu! draw worker frame failed: " + e);
+                Console.Error.WriteLine("Nanbeige! draw worker frame failed: " + e);
             }
             finally
             {
