@@ -68,8 +68,8 @@ bool is_linear_qoi(const unsigned char* data, int64_t len) {
     return desc.colorspace == QOI_LINEAR;
 }
 
-bool g_should_flip_vertically = false;
-bool g_used_qoi = false;
+thread_local bool g_should_flip_vertically = false;
+thread_local bool g_used_qoi = false;
 
 template <typename T>
 void flip_vertically(T* dst, const T* src, int width, int height, int n_channels) {
@@ -144,6 +144,10 @@ unsigned char* load_from_memory(const unsigned char* data, int64_t len, int* w, 
     if (g_should_flip_vertically) {
         int n_returned_channels = (n_desired_channels == 0) ? *n_channels : n_desired_channels;
         unsigned char* dst = (unsigned char*)malloc(((size_t)(*w) * (*h)) * n_returned_channels);
+        if (!dst) {
+            free(pixels);
+            return nullptr;
+        }
         flip_vertically(dst, pixels, *w, *h, n_returned_channels);
         free(pixels);
         pixels = dst;
@@ -165,6 +169,10 @@ float* load_from_memory(const unsigned char* data, int64_t len, int* w, int* h, 
         if (g_should_flip_vertically) {
             int n_returned_channels = (n_desired_channels == 0) ? *n_channels : n_desired_channels;
             float* dst = (float*)malloc(sizeof(float) * (*w) * (*h) * n_returned_channels);
+            if (!dst) {
+                free(pixels);
+                return nullptr;
+            }
             flip_vertically(dst, pixels, *w, *h, n_returned_channels);
             free(pixels);
             pixels = dst;
@@ -178,6 +186,10 @@ float* load_from_memory(const unsigned char* data, int64_t len, int* w, int* h, 
 
         int n_returned_channels = (n_desired_channels == 0) ? *n_channels : n_desired_channels;
         pixels = (float*)malloc(sizeof(float) * (*w) * (*h) * n_returned_channels);
+        if (!pixels) {
+            free(ldr);
+            return nullptr;
+        }
 
         if (is_linear_qoi(data, len)) {
             linear_int_to_linear_float(pixels, ldr, *w, *h, n_returned_channels);
@@ -218,6 +230,7 @@ bool load_from_memory_info_buffer(const unsigned char* data, int64_t len, int n_
     } else {
         memcpy(dst, tmp, ((size_t)width * height) * n_channels * sizeof(T));
     }
+    free(tmp);
     return true;
 }
 

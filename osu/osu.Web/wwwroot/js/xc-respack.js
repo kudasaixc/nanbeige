@@ -98,8 +98,8 @@ export function openResPack(manifest, opts = {}) {
     const index = JSON.parse(new TextDecoder().decode(await blob.slice(12, dataStart).arrayBuffer()));
     const iosCompat = !!(opts.iosCompat ?? globalThis.xcIosCompat);
     const eagerRe = iosCompat ? EAGER_BASE : EAGER_DESKTOP;
-    const lruLimit = iosCompat ? 12 * 1024 * 1024 : 32 * 1024 * 1024;
-    const wanted = index.entries.filter((e) => e[2] > 0 && (e[2] <= SMALL || (e[2] <= 512 * 1024 && eagerRe.test(e[0])))).map((e) => [dataStart + e[1], e[2]]).sort((a, b) => a[0] - b[0]);
+    const smallCap = iosCompat ? 8 * 1024 : SMALL;
+    const wanted = index.entries.filter((e) => e[2] > 0 && (e[2] <= smallCap || (e[2] <= 512 * 1024 && eagerRe.test(e[0])))).map((e) => [dataStart + e[1], e[2]]).sort((a, b) => a[0] - b[0]);
     const s0 = performance.now();
     for (let i = 0; i < wanted.length;) {
       // one slice covers consecutive small entries up to 4 MB apart
@@ -131,7 +131,7 @@ export function openResPack(manifest, opts = {}) {
         const t = performance.now();
         const buf = await blob.slice(offset, offset + length).arrayBuffer();
         if (length <= 1048576) {
-          const lruMax = (opts.iosCompat ?? globalThis.xcIosCompat) ? 12 * 1024 * 1024 : 32 * 1024 * 1024;
+          const lruMax = (opts.iosCompat ?? globalThis.xcIosCompat) ? 4 * 1024 * 1024 : 32 * 1024 * 1024;
           lru.set(offset, new Uint8Array(buf)); lruBytes += length;
           for (const [k, v] of lru) { if (lruBytes <= lruMax) break; lru.delete(k); lruBytes -= v.byteLength; }
         }

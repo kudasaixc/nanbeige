@@ -26,8 +26,8 @@ export const OPTIONS = [
   range('cpuCount', 'cpu', 0, Math.max(cores, 2), 1, 0, '', { zero: 'auto' }),
   range('threadPoolMax', 'cpu', 0, 64, 1, 0, '', { zero: 'default' }),
 
-  select('softHeap', 'mem', 0, [0, 256, 384, 512, 768, 1024, 1536, 2048, 3072], { num: true, label: (v, t) => v ? mb(v) : t('opt.off') }),
-  select('hardHeap', 'mem', 0, [0, 512, 768, 1024, 1536, 2048, 3072, 4096], { num: true, label: (v, t) => v ? mb(v) : t('opt.off') }),
+  select('softHeap', 'mem', 0, [0, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072], { num: true, label: (v, t) => v ? mb(v) : t('opt.off') }),
+  select('hardHeap', 'mem', 0, [0, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096], { num: true, label: (v, t) => v ? mb(v) : t('opt.off') }),
   select('nursery', 'mem', 32, [0, 1, 2, 4, 8, 16, 32, 64], { num: true, label: (v, t) => v ? v + ' MB' : t('opt.default') }),
 
   select('gpu', 'gfx', 'high-performance', ['high-performance', 'default', 'low-power'], { label: (v, t) => t('gpu.' + v) }),
@@ -60,7 +60,7 @@ const NOT_PRESET = new Set(['telemetry', 'server', 'autoLaunch', 'lang', 'perfPo
 
 export const PRESETS = {
   balanced: {},
-  ios: { iosCompat: true, frameSync: 'VSync', maxDrawHz: 60, maxUpdateHz: 240, inactiveHz: 10, renderScale: 50, workers: 4, cpuCount: 2, softHeap: 512, nursery: 16, audioLatency: 'playback', msaa: false, lowLatency: false, fullscreen: false },
+  ios: { iosCompat: true, frameSync: 'VSync', maxDrawHz: 60, maxUpdateHz: 120, inactiveHz: 10, renderScale: 50, workers: 4, cpuCount: 2, threadPoolMax: 4, softHeap: 128, hardHeap: 256, nursery: 8, audioLatency: 'playback', audioHz: 250, msaa: false, lowLatency: false, fullscreen: false },
   competitive: { frameSync: 'Unlimited', lowLatency: false, gpu: 'high-performance', audioLatency: 'interactive', renderScale: 100, msaa: false },
   battery: { frameSync: 'VSync', maxDrawHz: 60, maxUpdateHz: 240, inactiveHz: 10, gpu: 'low-power', renderScale: 75, workers: 8, softHeap: 768, audioLatency: 'balanced', audioHz: 500, lowLatency: false },
   potato: { frameSync: 'VSync', maxDrawHz: 60, inactiveHz: 15, renderScale: 50, workers: 8, softHeap: 512, audioLatency: 'balanced', audioHz: 500 },
@@ -89,8 +89,8 @@ export function loadOptions() {
     saved.telemetry = false;
   }
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ios && saved.iosDefaultsVersion !== 1) {
-    saved = { ...saved, ...PRESETS.ios, iosDefaultsVersion: 1 };
+  if (ios && (saved.iosDefaultsVersion || 0) < 2) {
+    saved = { ...saved, ...PRESETS.ios, iosDefaultsVersion: 2 };
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { }
   }
   const o = { ...defaults(), ...saved, rev: OPTIONS_REV };

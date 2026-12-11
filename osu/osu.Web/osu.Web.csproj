@@ -70,17 +70,30 @@
          step down and multiplies the memory the link + wasm-opt need. tools/aotpub.sh XC_SYMBOLS=1 turns it back on. -->
     <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == ''">false</WasmNativeDebugSymbols>
   </PropertyGroup>
-  <ItemGroup Condition="'$(XcAot)' == 'true'">
+  <!-- xc-osu!: lightweight iOS / low-RAM build (dotnet publish -p:XcIos=true).
+       Runs interpreted (~14 MB dotnet.native.wasm instead of 57 MB AOT) to avoid iOS WebKit's ~250-450 MB BBQ/OMG
+       WASM JIT footprint, while trimming osuTK and offloading osu.Game.Resources to .xcpack, with 1 GB max heap and 1 MB stacks. -->
+  <PropertyGroup Condition="'$(XcIos)' == 'true'">
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <IntermediateOutputPath>obj/ios/</IntermediateOutputPath>
+    <OutputPath>bin/ios/</OutputPath>
+    <EmccMaximumHeapSize>1073741824</EmccMaximumHeapSize>
+    <EmccStackSize>1MB</EmccStackSize>
+    <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == ''">false</WasmNativeDebugSymbols>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(XcAot)' == 'true' or '$(XcIos)' == 'true'">
     <TrimmableAssembly Include="osuTK" />
     <TrimmerRootDescriptor Include="XcTrim.osuTK.xml" />
   </ItemGroup>
   <!-- xc-osu!: osu.Game.Resources ships as a separate pack (tools/respack, js/xc-respack.js): the trimmer drops the packed
        resources from the assembly, which the .NET loader would otherwise copy whole (~130 MB) into the wasm heap.
-       tools/aotpub.sh writes the substitutions file and puts the pack + its manifest in the output. -->
-  <PropertyGroup Condition="'$(XcAot)' == 'true' and '$(XcResPack)' != 'false' and Exists('$(XcResPackSubstitutions)')">
+       tools/aotpub.sh / tools/iospub.sh writes the substitutions file and puts the pack + its manifest in the output. -->
+  <PropertyGroup Condition="('$(XcAot)' == 'true' or '$(XcIos)' == 'true') and '$(XcResPack)' != 'false' and Exists('$(XcResPackSubstitutions)')">
     <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --substitutions "$(XcResPackSubstitutions)"</_ExtraTrimmerArgs>
   </PropertyGroup>
-  <ItemGroup Condition="'$(XcAot)' == 'true' and '$(XcResPack)' != 'false' and Exists('$(XcResPackSubstitutions)')">
+  <ItemGroup Condition="('$(XcAot)' == 'true' or '$(XcIos)' == 'true') and '$(XcResPack)' != 'false' and Exists('$(XcResPackSubstitutions)')">
     <TrimmableAssembly Include="osu.Game.Resources" />
     <TrimmerRootDescriptor Include="XcTrim.osuGameResources.xml" />
   </ItemGroup>

@@ -133,7 +133,7 @@ const builder = dotnet
   // takes the browser's language as the game language: a French browser got an English game that asked the server
   // for French news, changelog and wiki. Picking a language in the game's settings still overrides it.
   .withApplicationCulture('en')
-  .withConfig({ pthreadPoolInitialSize: options.workers, pthreadPoolUnusedSize: Math.min(4, options.workers) })
+  .withConfig({ pthreadPoolInitialSize: options.workers, pthreadPoolUnusedSize: options.iosCompat ? Math.min(2, options.workers) : Math.min(4, options.workers) })
   .withResourceLoader((type, name, defaultUri, integrity) => {
     if (BIG_ASSET.test(name)) return bigAsset(defaultUri);
     if (cdnBase && /\.wasm(\?|$)/.test(defaultUri)) return engineFetch(defaultUri, integrity);
@@ -242,9 +242,10 @@ say(`engine assets: ${dl.total} files, ${fmtBytes(dl.bytes)} (${fmtBytes(dl.netw
 boot.stage('runtime', 'active');
 // always keep spare workers: with none (the old iOS preset), a thread started during boot waits for the main thread to
 // yield while the main thread waits for that thread, and the game froze before the window attached
-builder.withConfig({ pthreadPoolInitialSize: L.workers, pthreadPoolUnusedSize: Math.min(4, L.workers) });
-// direct rAF pump by default (zero Promise->Task hop per frame); XC_DRAW_LEGACY=1 opts back into awaited rAF
-if (!('XC_DRAW_LEGACY' in L.env)) builder.withEnvironmentVariable('XC_DRAW_LEGACY', '0');
+builder.withConfig({ pthreadPoolInitialSize: L.workers, pthreadPoolUnusedSize: L.iosCompat ? Math.min(2, L.workers) : Math.min(4, L.workers) });
+// direct rAF pump by default (zero Promise->Task hop per frame); XC_DRAW_LEGACY=1 or ?drawlegacy opts back into awaited rAF
+if (query.has('drawlegacy')) builder.withEnvironmentVariable('XC_DRAW_LEGACY', '1');
+else if (!('XC_DRAW_LEGACY' in L.env)) builder.withEnvironmentVariable('XC_DRAW_LEGACY', '0');
 if (L.iosCompat && !('XC_IOS_COMPAT' in L.env)) builder.withEnvironmentVariable('XC_IOS_COMPAT', '1');
 for (const [k, v] of Object.entries(L.env)) builder.withEnvironmentVariable(k, v);
 if (query.has('log')) builder.withEnvironmentVariable('XC_VERBOSE_LOG', '1');

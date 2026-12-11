@@ -119,7 +119,7 @@ export function startTelemetry(options, build, log) {
   } catch { }
   const meta = {
     build,
-    channel: location.pathname.startsWith('/dev') ? 'dev' : location.pathname.startsWith('/wasmtest') ? 'wasmtest' : 'aot',
+    channel: location.pathname.startsWith('/dev') ? 'dev' : location.pathname.startsWith('/wasmtest') ? 'wasmtest' : location.pathname.startsWith('/iostest') ? 'iostest' : 'aot',
     hw,
     options: Object.fromEntries(Object.entries(options).filter(([k]) => ALLOWED_OPTIONS.has(k))),
   };

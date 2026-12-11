@@ -27,10 +27,10 @@ namespace osu.Web
             AppDomain.CurrentDomain.FirstChanceException += ensureInterpreterContext;
 
             // ImageSharp keeps a managed pool of buffers (fallback decoders, screenshots, zip reads) that never shrinks
-            // inside wasm linear memory. Keep 16 MB on iOS Safari (tight ~1 GB Jetsam cap), and 64 MB on desktop so
-            // allocations don't constantly spill onto Mono's LOS and trigger major GCs.
+            // inside wasm linear memory. Keep 8 MB on iOS Safari (tight ~1 GB Jetsam cap; stbi.a handles PNG/JPEG),
+            // and 64 MB on desktop so allocations don't constantly spill onto Mono's LOS and trigger major GCs.
             bool iosCompat = Environment.GetEnvironmentVariable("XC_IOS_COMPAT") == "1";
-            int poolMb = iosCompat ? 16 : 64;
+            int poolMb = iosCompat ? 8 : 64;
             if (int.TryParse(Environment.GetEnvironmentVariable("XC_POOL_MB"), out int customPool) && customPool >= 8 && customPool <= 256)
                 poolMb = customPool;
 
@@ -71,8 +71,12 @@ namespace osu.Web
 
             if (int.TryParse(env("XC_THREADPOOL_MAX"), out int maxThreads) && maxThreads > 0)
             {
+                ThreadPool.GetMinThreads(out int minW, out int minIo);
+                if (minW > maxThreads)
+                    ThreadPool.SetMinThreads(maxThreads, Math.Min(minIo, Math.Max(maxThreads, 2)));
                 ThreadPool.GetMaxThreads(out _, out int io);
-                bool ok = ThreadPool.SetMaxThreads(maxThreads, io);
+                int targetIo = Math.Min(io, Math.Max(maxThreads, Environment.ProcessorCount));
+                bool ok = ThreadPool.SetMaxThreads(maxThreads, targetIo);
                 ThreadPool.GetMaxThreads(out int worker, out _);
                 Console.WriteLine($"[launch] thread pool max workers -> {worker}" + (ok ? string.Empty : $" (request for {maxThreads} rejected: must be >= {Environment.ProcessorCount})"));
             }

@@ -63,25 +63,59 @@ size_t round_up(size_t v)
 // Capacity is reserved up-front because mapped addresses must stay valid while the file grows.
 // Keep it modest: iOS Safari counts the whole wasm heap against the tab and kills it past ~900MB,
 // so a large reservation costs real memory there, not just address space.
+bool is_ios_compat()
+{
+    static const bool ios = [] {
+        const char* v = std::getenv("XC_IOS_COMPAT");
+        return v && std::strcmp(v, "1") == 0;
+    }();
+    return ios;
+}
+
 size_t initial_capacity(const std::string& path, size_t size)
 {
     if (ends_with(path, ".lock") || ends_with(path, ".note"))
         return round_up(std::max<size_t>(size * 2, 1 << 20));
-    if (ends_with(path, ".realm"))
-        return round_up(std::max<size_t>(size * 2 + (64u << 20), 128u << 20));
-    return round_up(std::max<size_t>(size * 2, 16u << 20));
+    if (ends_with(path, ".realm")) {
+        if (is_ios_compat())
+            return round_up(std::max<size_t>(size + (16u << 20), 32u << 20));
+        return round_up(std::max<size_t>(size * 2 + (32u << 20), 64u << 20));
+    }
+    return round_up(std::max<size_t>(size * 2, 4u << 20));
 }
 
 // Buffers of released images. A closed realm is usually reopened right away, and dlmalloc can't
 // satisfy a new 64KB-aligned block of the same size from the freed one (alignment padding), so
-// freeing would grow the heap by the whole capacity again.
+// freeing would grow the heap by the whole capacity again. Cap retained spare bytes so old
+// resized/transient blocks are actually returned to dlmalloc instead of bloating the 2GB heap.
 std::multimap<size_t, char*> g_spare;
+size_t g_spare_bytes = 0;
 
 void drop_spares()
 {
     for (auto& [cap, p] : g_spare)
         free(p);
     g_spare.clear();
+    g_spare_bytes = 0;
+}
+
+void retain_spare(size_t cap, char* base)
+{
+    if (!base)
+        return;
+    const size_t max_spare = is_ios_compat() ? (32u << 20) : (64u << 20);
+    if (cap > max_spare) {
+        free(base);
+        return;
+    }
+    while (!g_spare.empty() && g_spare_bytes + cap > max_spare) {
+        auto it = std::prev(g_spare.end());
+        g_spare_bytes -= it->first;
+        free(it->second);
+        g_spare.erase(it);
+    }
+    g_spare.emplace(cap, base);
+    g_spare_bytes += cap;
 }
 
 bool allocate(Image* img, size_t want)
@@ -92,6 +126,7 @@ bool allocate(Image* img, size_t want)
         if (it != g_spare.end() && it->first <= round_up(want) * 2) {
             img->base = it->second;
             img->cap = it->first;
+            g_spare_bytes -= it->first;
             g_spare.erase(it);
             return true;
         }
@@ -175,7 +210,7 @@ void maybe_release(Image* img)
     if (img->wfd >= 0)
         ::close(img->wfd);
     g_images.erase({img->dev, img->ino});
-    g_spare.emplace(img->cap, img->base);
+    retain_spare(img->cap, img->base);
     delete img;
 }
 
