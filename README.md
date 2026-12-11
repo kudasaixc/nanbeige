@@ -1,4 +1,5 @@
-# xc-osu!
+# nanbeige
+WebAssembly osu!lazer implementation
 
 **osu!lazer's original C# code (osu!standard, menus, skins, replays, multiplayer) running natively in the browser on WebAssembly.**
 
