@@ -19,7 +19,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 {
     internal class OsuLegacyScoreSimulator : ILegacyScoreSimulator
     {
-        private readonly ScoreProcessor scoreProcessor = new OsuScoreProcessor();
+        private static readonly ScoreProcessor score_processor = new OsuScoreProcessor();
 
         private int legacyBonusScore;
         private int standardisedBonusScore;
@@ -27,17 +27,37 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
         private double scoreMultiplier;
 
-        public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
+        internal void Begin(IWorkingBeatmap workingBeatmap)
         {
-            IBeatmap baseBeatmap = workingBeatmap.Beatmap;
+            legacyBonusScore = 0;
+            standardisedBonusScore = 0;
+            combo = 0;
+            scoreMultiplier = calculateScoreMultiplier(workingBeatmap.Beatmap);
+        }
 
+        internal void SimulateObject(HitObject obj, ref LegacyScoreAttributes attributes)
+        {
+            simulateHit(obj, ref attributes);
+        }
+
+        internal LegacyScoreAttributes BuildAttributes(LegacyScoreAttributes attributes)
+        {
+            attributes.BonusScoreRatio = legacyBonusScore == 0 ? 0 : (double)standardisedBonusScore / legacyBonusScore;
+            attributes.BonusScore = legacyBonusScore;
+            attributes.MaxCombo = combo;
+            return attributes;
+        }
+
+        private static double calculateScoreMultiplier(IBeatmap baseBeatmap)
+        {
             int countNormal = 0;
             int countSlider = 0;
             int countSpinner = 0;
 
-            foreach (HitObject obj in workingBeatmap.Beatmap.HitObjects)
+            var baseObjects = baseBeatmap.HitObjects;
+            for (int i = 0; i < baseObjects.Count; i++)
             {
-                switch (obj)
+                switch (baseObjects[i])
                 {
                     case IHasPath:
                         countSlider++;
@@ -57,24 +77,32 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
             int drainLength = 0;
 
-            if (baseBeatmap.HitObjects.Count > 0)
+            if (baseObjects.Count > 0)
             {
-                int breakLength = baseBeatmap.Breaks.Select(b => (int)Math.Round(b.EndTime) - (int)Math.Round(b.StartTime)).Sum();
-                drainLength = ((int)Math.Round(baseBeatmap.HitObjects[^1].StartTime) - (int)Math.Round(baseBeatmap.HitObjects[0].StartTime) - breakLength) / 1000;
+                int breakLength = 0;
+                for (int i = 0; i < baseBeatmap.Breaks.Count; i++)
+                {
+                    var b = baseBeatmap.Breaks[i];
+                    breakLength += (int)Math.Round(b.EndTime) - (int)Math.Round(b.StartTime);
+                }
+
+                drainLength = ((int)Math.Round(baseObjects[^1].StartTime) - (int)Math.Round(baseObjects[0].StartTime) - breakLength) / 1000;
             }
 
-            scoreMultiplier = LegacyRulesetExtensions.CalculateDifficultyPeppyStars(baseBeatmap.Difficulty, objectCount, drainLength);
+            return LegacyRulesetExtensions.CalculateDifficultyPeppyStars(baseBeatmap.Difficulty, objectCount, drainLength);
+        }
+
+        public LegacyScoreAttributes Simulate(IWorkingBeatmap workingBeatmap, IBeatmap playableBeatmap)
+        {
+            Begin(workingBeatmap);
 
             LegacyScoreAttributes attributes = new LegacyScoreAttributes();
 
-            foreach (var obj in playableBeatmap.HitObjects)
-                simulateHit(obj, ref attributes);
+            var objects = playableBeatmap.HitObjects;
+            for (int i = 0; i < objects.Count; i++)
+                simulateHit(objects[i], ref attributes);
 
-            attributes.BonusScoreRatio = legacyBonusScore == 0 ? 0 : (double)standardisedBonusScore / legacyBonusScore;
-            attributes.BonusScore = legacyBonusScore;
-            attributes.MaxCombo = combo;
-
-            return attributes;
+            return BuildAttributes(attributes);
         }
 
         private void simulateHit(HitObject hitObject, ref LegacyScoreAttributes attributes)
@@ -119,8 +147,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                     break;
 
                 case Slider:
-                    foreach (var nested in hitObject.NestedHitObjects)
-                        simulateHit(nested, ref attributes);
+                    var nestedObjects = hitObject.NestedHitObjects;
+                    for (int i = 0; i < nestedObjects.Count; i++)
+                        simulateHit(nestedObjects[i], ref attributes);
 
                     scoreIncrease = 300;
                     increaseCombo = false;
@@ -149,9 +178,15 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                     for (int i = 0; i <= totalHalfSpinsPossible; i++)
                     {
                         if (i > halfSpinsRequiredBeforeBonus && (i - halfSpinsRequiredBeforeBonus) % 2 == 0)
-                            simulateHit(new SpinnerBonusTick(), ref attributes);
+                        {
+                            legacyBonusScore += 1100;
+                            standardisedBonusScore += score_processor.GetBaseScoreForResult(HitResult.LargeBonus);
+                        }
                         else if (i > 1 && i % 2 == 0)
-                            simulateHit(new SpinnerTick(), ref attributes);
+                        {
+                            legacyBonusScore += 100;
+                            standardisedBonusScore += score_processor.GetBaseScoreForResult(HitResult.SmallBonus);
+                        }
                     }
 
                     scoreIncrease = 300;
@@ -168,7 +203,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (isBonus)
             {
                 legacyBonusScore += scoreIncrease;
-                standardisedBonusScore += scoreProcessor.GetBaseScoreForResult(bonusResult);
+                standardisedBonusScore += score_processor.GetBaseScoreForResult(bonusResult);
             }
             else
                 attributes.AccuracyScore += scoreIncrease;

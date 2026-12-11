@@ -36,6 +36,8 @@ namespace osu.Framework.Platform.Web
 
         private static long lastRafTimestamp;
         private static double estimatedRafPeriodMs = 1000.0 / 60.0;
+        private static int slowRafStreak;
+        private static bool wasHidden;
 
         // diagnostics, read from other threads (see WebWindow heartbeat)
         public static volatile string Stage = "not started";
@@ -145,6 +147,20 @@ namespace osu.Framework.Platform.Web
                 // after the frame deadline and shows up as dropped / repeated frames.
                 rafCallback = time =>
                 {
+                    if (!WebNative.IsPageVisible && drawThread?.State.Value == GameThreadState.Running)
+                    {
+                        wasHidden = true;
+                        runQueuedWorkSafe(workerContext);
+                        Stage = "hidden";
+                        return;
+                    }
+
+                    if (wasHidden)
+                    {
+                        wasHidden = false;
+                        LastFrameTime = 0;
+                    }
+
                     noteRaf(time);
                     frame(workerContext);
                     Stage = "awaiting rAF";
@@ -161,9 +177,27 @@ namespace osu.Framework.Platform.Web
 
             while (true)
             {
-                frame(workerContext);
-                Stage = "awaiting rAF";
-                noteRaf(await WebNative.RequestAnimationFrame().ConfigureAwait(true));
+                if (!WebNative.IsPageVisible && drawThread?.State.Value == GameThreadState.Running)
+                {
+                    wasHidden = true;
+                    runQueuedWorkSafe(workerContext);
+                    Stage = "hidden";
+                }
+                else
+                {
+                    if (wasHidden)
+                    {
+                        wasHidden = false;
+                        LastFrameTime = 0;
+                    }
+
+                    frame(workerContext);
+                    Stage = "awaiting rAF";
+                }
+
+                double t = await WebNative.RequestAnimationFrame().ConfigureAwait(true);
+                if (WebNative.IsPageVisible)
+                    noteRaf(t);
             }
         }
 
@@ -171,6 +205,23 @@ namespace osu.Framework.Platform.Web
         private static Action<double>? rafCallback;
         private static TaskCompletionSource<bool>? keepAlive;
         private static Task? workerTask;
+
+        private static void runQueuedWorkSafe(SynchronizationContext? workerContext)
+        {
+            try
+            {
+                runQueuedWork();
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine("xc-osu! draw worker queued work failed: " + e);
+            }
+            finally
+            {
+                if (SynchronizationContext.Current != workerContext)
+                    SynchronizationContext.SetSynchronizationContext(workerContext);
+            }
+        }
 
         private static void frame(SynchronizationContext? workerContext)
         {
@@ -265,7 +316,24 @@ namespace osu.Framework.Platform.Web
             if (interval > 2 && interval < 100)
             {
                 double cur = Volatile.Read(ref estimatedRafPeriodMs);
-                Volatile.Write(ref estimatedRafPeriodMs, cur * 0.9 + interval * 0.1);
+                // Track display refresh period without letting slow/missed frames (e.g. 10 ms overlays on a 360 Hz panel)
+                // pull the estimate upward: converge quickly downward, and only move upward after sustained slower intervals
+                // (e.g. window moved to a lower-refresh monitor).
+                if (interval < cur)
+                {
+                    slowRafStreak = 0;
+                    Volatile.Write(ref estimatedRafPeriodMs, cur * 0.7 + interval * 0.3);
+                }
+                else if (interval <= cur * 1.25)
+                {
+                    slowRafStreak = 0;
+                    Volatile.Write(ref estimatedRafPeriodMs, cur * 0.95 + interval * 0.05);
+                }
+                else if (++slowRafStreak >= 30)
+                {
+                    slowRafStreak = 0;
+                    Volatile.Write(ref estimatedRafPeriodMs, cur * 0.8 + interval * 0.2);
+                }
             }
 
             lock (stats_lock)

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-05T18:04:49+00:00",
+ "generated": "2026-12-10T14:27:41+00:00",
  "lazer": {
   "release": "2026.1026.0",
   "ahead": 37,
@@ -13,19 +13,19 @@
    "name": "osu!lazer",
    "files": 2991,
    "upstream": 355625,
-   "changed": 200,
-   "added": 1268,
-   "touched": 76,
+   "changed": 316,
+   "added": 1914,
+   "touched": 87,
    "created": 4
   },
   {
    "name": "osu-framework",
    "files": 1008,
    "upstream": 131492,
-   "changed": 136,
-   "added": 4895,
-   "touched": 41,
-   "created": 13
+   "changed": 164,
+   "added": 5624,
+   "touched": 44,
+   "created": 16
   },
   {
    "name": "realm-core",
@@ -47,10 +47,10 @@
   }
  ],
  "upstreamLines": 670780,
- "upstreamKept": 670407,
- "keptPct": 99.94,
- "portLines": 35580,
- "portInUpstreamTrees": 6913,
- "portStandalone": 28667,
- "upstreamShareOfBuild": 94.96
+ "upstreamKept": 670263,
+ "keptPct": 99.92,
+ "portLines": 37343,
+ "portInUpstreamTrees": 8288,
+ "portStandalone": 29055,
+ "upstreamShareOfBuild": 94.72
 }

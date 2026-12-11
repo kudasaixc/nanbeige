@@ -157,6 +157,8 @@ namespace osu.Framework.Platform.Web
         private const int op_uniform_mat2 = 38;
         private const int op_uniform_mat3 = 39;
         private const int op_uniform_mat4 = 40;
+        private const int op_enable_vertex_attrib_array = 41;
+        private const int op_vertex_attrib_pointer = 42;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void FlushCommands()
@@ -239,6 +241,21 @@ namespace osu.Framework.Platform.Web
             cmdBuf[p + 4] = d;
             cmdBuf[p + 5] = e;
             cmdPos = p + 6;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void push6(int op, int a, int b, int c, int d, int e, int f)
+        {
+            ensureCmd(7);
+            int p = cmdPos;
+            cmdBuf[p] = op;
+            cmdBuf[p + 1] = a;
+            cmdBuf[p + 2] = b;
+            cmdBuf[p + 3] = c;
+            cmdBuf[p + 4] = d;
+            cmdBuf[p + 5] = e;
+            cmdBuf[p + 6] = f;
+            cmdPos = p + 7;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -535,8 +552,8 @@ namespace osu.Framework.Platform.Web
 
         public static void EnableVertexAttribArray(int index)
         {
-            FlushCommands();
-            glEnableVertexAttribArray(index);
+            if (batch_enabled) push1(op_enable_vertex_attrib_array, index);
+            else glEnableVertexAttribArray(index);
         }
 
         public static void Finish()
@@ -855,8 +872,8 @@ namespace osu.Framework.Platform.Web
 
         public static void VertexAttribPointer(int index, int size, VertexAttribPointerType type, bool normalized, int stride, IntPtr offset)
         {
-            FlushCommands();
-            glVertexAttribPointer(index, size, (int)type, b(normalized), stride, offset);
+            if (batch_enabled) push6(op_vertex_attrib_pointer, index, size, (int)type, b(normalized), stride, (int)offset);
+            else glVertexAttribPointer(index, size, (int)type, b(normalized), stride, offset);
         }
 
         public static void Viewport(int x, int y, int w, int h)

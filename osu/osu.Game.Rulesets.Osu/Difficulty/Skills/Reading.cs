@@ -18,11 +18,37 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
     public class Reading : HarmonicSkill
     {
         private readonly bool hasHiddenMod;
+        private readonly bool hasTouchDevice;
+        private readonly bool hasRelax;
+        private readonly bool hasAutopilot;
+        private readonly float magnetisedStrength;
 
         public Reading(Mod[] mods)
             : base(mods)
         {
             hasHiddenMod = mods.OfType<OsuModHidden>().Any(m => !m.OnlyFadeApproachCircles.Value);
+            foreach (Mod mod in mods)
+            {
+                switch (mod)
+                {
+                    case OsuModTouchDevice:
+                        hasTouchDevice = true;
+                        break;
+
+                    case OsuModRelax:
+                        hasRelax = true;
+                        break;
+
+                    case OsuModAutopilot:
+                        hasAutopilot = true;
+                        break;
+
+                    case OsuModMagnetised m:
+                        if (magnetisedStrength == 0)
+                            magnetisedStrength = m.AttractionStrength.Value;
+                        break;
+                }
+            }
         }
 
         private double currentStrain;
@@ -57,19 +83,16 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         {
             double difficulty = ReadingEvaluator.EvaluateDifficultyOf(current, hasHiddenMod);
 
-            if (Mods.Any(m => m is OsuModTouchDevice))
+            if (hasTouchDevice)
                 difficulty = DiffUtils.Pow(difficulty, 0.89);
 
-            if (Mods.Any(m => m is OsuModMagnetised))
-            {
-                float magnetisedStrength = Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+            if (magnetisedStrength != 0)
                 difficulty *= 1.0 - magnetisedStrength;
-            }
 
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
                 difficulty *= 0.4;
 
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 difficulty *= 0.1;
 
             difficulty *= 0.825 + DiffUtils.Pow(Math.Max(0, ((OsuDifficultyHitObject)current).OverallDifficulty), 2.2) / 1125.0;
@@ -77,19 +100,29 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             return difficulty;
         }
 
+        private readonly List<double> transformedDifficultiesBuffer = new List<double>();
+
         protected override List<double> GetTransformedDifficulties(List<double> difficulties)
         {
-            difficulties = difficulties.Where(v => v > 0).ToList();
+            transformedDifficultiesBuffer.Clear();
+
+            for (int i = 0; i < difficulties.Count; i++)
+            {
+                double v = difficulties[i];
+                if (v > 0)
+                    transformedDifficultiesBuffer.Add(v);
+            }
 
             const double reduced_difficulty_base_line = 0.0; // Assume the first seconds are completely memorised
 
-            for (int i = 0; i < Math.Min(difficulties.Count, reducedNoteCount); i++)
+            int limit = (int)Math.Min(transformedDifficultiesBuffer.Count, reducedNoteCount);
+            for (int i = 0; i < limit; i++)
             {
                 double scale = Math.Log10(Interpolation.Lerp(1, 10, Math.Clamp(i / reducedNoteCount, 0, 1)));
-                difficulties[i] *= Interpolation.Lerp(reduced_difficulty_base_line, 1.0, scale);
+                transformedDifficultiesBuffer[i] *= Interpolation.Lerp(reduced_difficulty_base_line, 1.0, scale);
             }
 
-            return difficulties;
+            return transformedDifficultiesBuffer;
         }
 
         public override double CountTopWeightedObjectDifficulties(double difficultyValue)
@@ -105,7 +138,10 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             if (consistentTopNote == 0)
                 return 0;
 
-            return ObjectDifficulties.Sum(d => DiffUtils.Logistic(d / consistentTopNote, 1.15, 5, 1.1));
+            double sum = 0;
+            for (int i = 0; i < ObjectDifficulties.Count; i++)
+                sum += DiffUtils.Logistic(ObjectDifficulties[i] / consistentTopNote, 1.15, 5, 1.1);
+            return sum;
         }
     }
 }

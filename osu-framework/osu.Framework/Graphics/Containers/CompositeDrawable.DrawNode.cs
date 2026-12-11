@@ -163,7 +163,9 @@ namespace osu.Framework.Graphics.Containers
                 renderer.PopMaskingInfo();
             }
 
-            private const int min_amount_children_to_warrant_batch = 8;
+            // xc-osu!: on browser, small UI containers (8-23 children) creating 3x triple-buffered 100-quad VAO/VBO batches
+            // caused VAO creation storms (40-105 VAOs/frame on menu/settings entry) and extra SetActiveBatch flushes.
+            private static readonly int min_amount_children_to_warrant_batch = RuntimeInfo.IsBrowser ? 24 : 8;
 
             private bool mayHaveOwnVertexBatch(int amountChildren) => forceLocalVertexBatch || amountChildren >= min_amount_children_to_warrant_batch;
 

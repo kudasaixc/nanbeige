@@ -783,15 +783,15 @@ namespace osu.Framework.Graphics.Rendering
 
         private void freeUnusedVertexBuffers()
         {
-            // xc-osu!: 300 frames is only 0.83 s on a 360 Hz monitor, causing constant VBO free/realloc churn.
-            // Scale by measured display refresh on browser so unused VBOs are kept for ~10 seconds regardless of Hz.
+            // xc-osu!: 300 frames is only 0.83 s on a 360 Hz monitor, causing VBO free/realloc churn, while 10 s
+            // retained thousands of native staging buffers across screen transitions. Keep ~5 s (capped at 1800 frames).
             ulong unusedLimit = RESOURCE_FREE_NO_USAGE_LENGTH;
 
             if (RuntimeInfo.IsBrowser)
             {
                 double period = Platform.Web.WebDrawWorker.EstimatedRafPeriodMs;
                 if (period >= 1.0 && period <= 100.0)
-                    unusedLimit = Math.Max(unusedLimit, (ulong)Math.Ceiling(10000.0 / period));
+                    unusedLimit = Math.Clamp((ulong)Math.Ceiling(5000.0 / period), RESOURCE_FREE_NO_USAGE_LENGTH, 1800);
             }
 
             foreach (var buf in vertexBuffersInUse)

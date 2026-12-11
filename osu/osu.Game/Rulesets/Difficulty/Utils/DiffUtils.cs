@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using osu.Game.Rulesets.Difficulty.Skills;
 
 namespace osu.Game.Rulesets.Difficulty.Utils
 {
@@ -68,6 +69,16 @@ namespace osu.Game.Rulesets.Difficulty.Utils
 
             return Pow(sum, 1.0 / p);
         }
+
+        /// <summary>
+        /// Allocation-free 2-element overload of <see cref="Norm(double, double[])"/>.
+        /// </summary>
+        public static double Norm(double p, double a, double b) => Pow(Pow(a, p) + Pow(b, p), 1.0 / p);
+
+        /// <summary>
+        /// Allocation-free 3-argument overload of <see cref="Norm(double, double[])"/>.
+        /// </summary>
+        public static double Norm(double p, double a, double b, double c) => Pow(Pow(a, p) + Pow(b, p) + Pow(c, p), 1.0 / p);
 
         /// <summary>
         /// Calculates a Gaussian-based bell curve function (https://en.wikipedia.org/wiki/Gaussian_function)
@@ -230,5 +241,218 @@ namespace osu.Game.Rulesets.Difficulty.Utils
         /// </summary>
         /// <param name="x">Value to calculate the function for</param>
         public static double ErfcInv(double x) => ErfInv(1 - x);
+
+        /// <summary>
+        /// Zero-allocation, concrete (AOT-friendly) in-place descending introsort for doubles.
+        /// </summary>
+        public static void SortDescending(Span<double> span)
+        {
+            if (span.Length <= 1)
+                return;
+
+            int depthLimit = 2 * (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)span.Length));
+            introSortDesc(span, 0, span.Length - 1, depthLimit);
+        }
+
+        private static void introSortDesc(Span<double> a, int lo, int hi, int depthLimit)
+        {
+            while (hi - lo > 16)
+            {
+                if (depthLimit == 0)
+                {
+                    heapSortDesc(a, lo, hi);
+                    return;
+                }
+
+                depthLimit--;
+                int p = partitionDesc(a, lo, hi);
+                if (p - lo < hi - p)
+                {
+                    introSortDesc(a, lo, p, depthLimit);
+                    lo = p + 1;
+                }
+                else
+                {
+                    introSortDesc(a, p + 1, hi, depthLimit);
+                    hi = p;
+                }
+            }
+
+            insertionSortDesc(a, lo, hi);
+        }
+
+        private static int partitionDesc(Span<double> a, int lo, int hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            if (a[mid] > a[lo]) (a[lo], a[mid]) = (a[mid], a[lo]);
+            if (a[hi] > a[lo]) (a[lo], a[hi]) = (a[hi], a[lo]);
+            if (a[hi] > a[mid]) (a[mid], a[hi]) = (a[hi], a[mid]);
+
+            double pivot = a[mid];
+            int i = lo - 1, j = hi + 1;
+
+            while (true)
+            {
+                do { i++; } while (a[i] > pivot);
+                do { j--; } while (a[j] < pivot);
+                if (i >= j) return j;
+                (a[i], a[j]) = (a[j], a[i]);
+            }
+        }
+
+        private static void insertionSortDesc(Span<double> a, int lo, int hi)
+        {
+            for (int i = lo + 1; i <= hi; i++)
+            {
+                double v = a[i];
+                int j = i - 1;
+                while (j >= lo && a[j] < v)
+                {
+                    a[j + 1] = a[j];
+                    j--;
+                }
+
+                a[j + 1] = v;
+            }
+        }
+
+        private static void heapSortDesc(Span<double> a, int lo, int hi)
+        {
+            int n = hi - lo + 1;
+            for (int i = n / 2 - 1; i >= 0; i--)
+                siftDownDesc(a, lo, i, n);
+
+            for (int i = n - 1; i > 0; i--)
+            {
+                (a[lo], a[lo + i]) = (a[lo + i], a[lo]);
+                siftDownDesc(a, lo, 0, i);
+            }
+        }
+
+        private static void siftDownDesc(Span<double> a, int lo, int i, int n)
+        {
+            // Min-heap so extracting to the end produces descending order.
+            double v = a[lo + i];
+            int half = n >> 1;
+            while (i < half)
+            {
+                int child = (i << 1) + 1;
+                int right = child + 1;
+                if (right < n && a[lo + right] < a[lo + child])
+                    child = right;
+                if (v <= a[lo + child])
+                    break;
+                a[lo + i] = a[lo + child];
+                i = child;
+            }
+
+            a[lo + i] = v;
+        }
+
+        /// <summary>
+        /// Zero-allocation, concrete (AOT-friendly) in-place descending introsort for <see cref="VariableLengthStrainSkill.StrainPeak"/> by Value.
+        /// </summary>
+        public static void SortDescending(Span<VariableLengthStrainSkill.StrainPeak> span)
+        {
+            if (span.Length <= 1)
+                return;
+
+            int depthLimit = 2 * (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)span.Length));
+            introSortPeaksDesc(span, 0, span.Length - 1, depthLimit);
+        }
+
+        private static void introSortPeaksDesc(Span<VariableLengthStrainSkill.StrainPeak> a, int lo, int hi, int depthLimit)
+        {
+            while (hi - lo > 16)
+            {
+                if (depthLimit == 0)
+                {
+                    heapSortPeaksDesc(a, lo, hi);
+                    return;
+                }
+
+                depthLimit--;
+                int p = partitionPeaksDesc(a, lo, hi);
+                if (p - lo < hi - p)
+                {
+                    introSortPeaksDesc(a, lo, p, depthLimit);
+                    lo = p + 1;
+                }
+                else
+                {
+                    introSortPeaksDesc(a, p + 1, hi, depthLimit);
+                    hi = p;
+                }
+            }
+
+            insertionSortPeaksDesc(a, lo, hi);
+        }
+
+        private static int partitionPeaksDesc(Span<VariableLengthStrainSkill.StrainPeak> a, int lo, int hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            if (a[mid].Value > a[lo].Value) (a[lo], a[mid]) = (a[mid], a[lo]);
+            if (a[hi].Value > a[lo].Value) (a[lo], a[hi]) = (a[hi], a[lo]);
+            if (a[hi].Value > a[mid].Value) (a[mid], a[hi]) = (a[hi], a[mid]);
+
+            double pivot = a[mid].Value;
+            int i = lo - 1, j = hi + 1;
+
+            while (true)
+            {
+                do { i++; } while (a[i].Value > pivot);
+                do { j--; } while (a[j].Value < pivot);
+                if (i >= j) return j;
+                (a[i], a[j]) = (a[j], a[i]);
+            }
+        }
+
+        private static void insertionSortPeaksDesc(Span<VariableLengthStrainSkill.StrainPeak> a, int lo, int hi)
+        {
+            for (int i = lo + 1; i <= hi; i++)
+            {
+                var v = a[i];
+                int j = i - 1;
+                while (j >= lo && a[j].Value < v.Value)
+                {
+                    a[j + 1] = a[j];
+                    j--;
+                }
+
+                a[j + 1] = v;
+            }
+        }
+
+        private static void heapSortPeaksDesc(Span<VariableLengthStrainSkill.StrainPeak> a, int lo, int hi)
+        {
+            int n = hi - lo + 1;
+            for (int i = n / 2 - 1; i >= 0; i--)
+                siftDownPeaksDesc(a, lo, i, n);
+
+            for (int i = n - 1; i > 0; i--)
+            {
+                (a[lo], a[lo + i]) = (a[lo + i], a[lo]);
+                siftDownPeaksDesc(a, lo, 0, i);
+            }
+        }
+
+        private static void siftDownPeaksDesc(Span<VariableLengthStrainSkill.StrainPeak> a, int lo, int i, int n)
+        {
+            var v = a[lo + i];
+            int half = n >> 1;
+            while (i < half)
+            {
+                int child = (i << 1) + 1;
+                int right = child + 1;
+                if (right < n && a[lo + right].Value < a[lo + child].Value)
+                    child = right;
+                if (v.Value <= a[lo + child].Value)
+                    break;
+                a[lo + i] = a[lo + child];
+                i = child;
+            }
+
+            a[lo + i] = v;
+        }
     }
 }

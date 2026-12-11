@@ -40,7 +40,12 @@ namespace osu.Framework.Graphics.Textures
         /// If the built-in GL mipmapping is replaced in the future (see custom generation logic in `{GL,Veldrid}Texture`),
         /// then this limit can be increased to 4096 again.
         /// </remarks>
-        private const int max_atlas_size = 1024;
+        // xc-osu!: 2048x2048 on desktop browser cuts font/UI atlas page overflows ~4x (reducing BindTexture
+        // batch flushes from 80-150/frame in Settings/Changelog/SongSelect), while keeping 512 on iOS for RAM.
+        private static readonly int max_atlas_size =
+            RuntimeInfo.IsBrowser
+                ? (Environment.GetEnvironmentVariable("XC_IOS_COMPAT") == "1" ? 512 : 2048)
+                : 1024;
 
         /// <summary>
         /// Decides at what resolution multiple this <see cref="TextureStore"/> is providing sprites at.

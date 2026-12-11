@@ -125,7 +125,7 @@ async function run(n) {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await ctx.addInitScript((o) => { try { localStorage.setItem('xc.launcher.v1', JSON.stringify(o)); } catch { } },
-      { autoLaunch: true, startGate: false, fullscreen: false, telemetry: true, rev: 2, ...opts });
+      { autoLaunch: true, startGate: false, fullscreen: false, telemetry: true, telemetryConsentExplicit: true, rev: 4, ...opts });
     await ctx.route('**/api/xc/tm/session', (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
     await ctx.route('**/api/xc/tm', async (route) => {
       const b = JSON.parse(route.request().postData());

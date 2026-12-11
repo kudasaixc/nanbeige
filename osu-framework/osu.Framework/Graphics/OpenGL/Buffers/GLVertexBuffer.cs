@@ -72,7 +72,10 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
 
             vboId = GL.GenBuffer();
             Renderer.BindArrayBuffer(vboId);
-            GL.BufferData(BufferTarget.ArrayBuffer, (IntPtr)size, ref getSpan()[0], usage);
+            if (RuntimeInfo.IsBrowser)
+                GL.BufferData(BufferTarget.ArrayBuffer, (IntPtr)size, IntPtr.Zero, usage);
+            else
+                GL.BufferData(BufferTarget.ArrayBuffer, (IntPtr)size, ref getSpan()[0], usage);
 
             GLVertexUtils<T>.SetAttributes();
         }
@@ -175,7 +178,13 @@ namespace osu.Framework.Graphics.OpenGL.Buffers
             int countVertices = endIndex - startIndex;
 
             Renderer.BindArrayBuffer(vboId);
-            GL.BufferSubData(BufferTarget.ArrayBuffer, startIndex * STRIDE, (IntPtr)(countVertices * STRIDE), ref getSpan()[startIndex]);
+            if (RuntimeInfo.IsBrowser)
+            {
+                _ = getSpan();
+                GL.BufferSubData(BufferTarget.ArrayBuffer, (IntPtr)(startIndex * STRIDE), (IntPtr)(countVertices * STRIDE), nativeMemoryPtr + startIndex * STRIDE);
+            }
+            else
+                GL.BufferSubData(BufferTarget.ArrayBuffer, startIndex * STRIDE, (IntPtr)(countVertices * STRIDE), ref getSpan()[startIndex]);
 
             FrameStatistics.Add(StatisticsCounterType.VerticesUpl, countVertices);
         }

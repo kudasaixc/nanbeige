@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Utils;
 using osu.Game.Rulesets.Mods;
@@ -48,6 +49,9 @@ namespace osu.Game.Rulesets.Difficulty.Skills
         /// </summary>
         protected virtual List<double> GetTransformedDifficulties(List<double> difficulties) => difficulties;
 
+        private readonly List<double> sortedDifficultiesBuffer = new List<double>();
+        private readonly List<double> weightCache = new List<double>();
+
         public override double DifficultyValue()
         {
             ObjectWeightSum = 0;
@@ -57,20 +61,37 @@ namespace osu.Game.Rulesets.Difficulty.Skills
 
             List<double> difficulties = GetTransformedDifficulties(ObjectDifficulties);
 
-            double difficulty = 0;
-            int index = 0;
-
             // Objects with 0 difficulty are excluded to avoid worst-case time complexity of the following sort (e.g. /b/2351871).
             // These objects will not contribute to the difficulty.
-            foreach (double obj in difficulties.OrderDescending().Where(v => v > 0))
+            sortedDifficultiesBuffer.Clear();
+            for (int i = 0; i < difficulties.Count; i++)
             {
-                // Use a harmonic sum that considers each object of the map according to a predefined weight.
-                double weight = (1 + (HarmonicScale / (1 + index))) / (DiffUtils.Pow(index, DecayExponent) + 1 + (HarmonicScale / (1 + index)));
+                double v = difficulties[i];
+                if (v > 0)
+                    sortedDifficultiesBuffer.Add(v);
+            }
 
+            int count = sortedDifficultiesBuffer.Count;
+            if (count == 0)
+                return 0;
+
+            DiffUtils.SortDescending(CollectionsMarshal.AsSpan(sortedDifficultiesBuffer));
+
+            double harmonicScale = HarmonicScale;
+            double decayExponent = DecayExponent;
+            while (weightCache.Count < count)
+            {
+                int idx = weightCache.Count;
+                double hs = harmonicScale / (1 + idx);
+                weightCache.Add((1 + hs) / (DiffUtils.Pow(idx, decayExponent) + 1 + hs));
+            }
+
+            double difficulty = 0;
+            for (int index = 0; index < count; index++)
+            {
+                double weight = weightCache[index];
                 ObjectWeightSum += weight;
-
-                difficulty += obj * weight;
-                index += 1;
+                difficulty += sortedDifficultiesBuffer[index] * weight;
             }
 
             return difficulty;
@@ -92,7 +113,10 @@ namespace osu.Game.Rulesets.Difficulty.Skills
             if (consistentTopObject == 0)
                 return 0;
 
-            return ObjectDifficulties.Sum(d => DiffUtils.Logistic(d / consistentTopObject, 0.88, 10, 1.1));
+            double sum = 0;
+            for (int i = 0; i < ObjectDifficulties.Count; i++)
+                sum += DiffUtils.Logistic(ObjectDifficulties[i] / consistentTopObject, 0.88, 10, 1.1);
+            return sum;
         }
 
         public static double DifficultyToPerformance(double difficulty) => 4.0 * DiffUtils.Pow(difficulty, 3);

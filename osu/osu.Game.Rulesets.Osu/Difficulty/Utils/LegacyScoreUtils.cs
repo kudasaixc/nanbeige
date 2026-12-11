@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Osu.Objects;
 
@@ -11,37 +12,45 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Utils
 {
     public static class LegacyScoreUtils
     {
+        private const double big_tick_score = 30;
+        private const double small_tick_score = 10;
+
         /// <summary>
         /// Calculates the average amount of score per object that is caused by nested judgements such as slider-ticks and spinners.
         /// </summary>
         public static double CalculateNestedScorePerObject(IBeatmap beatmap, int objectCount)
         {
-            const double big_tick_score = 30;
-            const double small_tick_score = 10;
+            double totalNestedScore = 0;
+            var hitObjects = beatmap.HitObjects;
 
-            int amountOfBigTicks = 0;
-            int amountOfSmallTicks = 0;
-            double spinnerScore = 0;
+            for (int i = 0; i < hitObjects.Count; i++)
+                totalNestedScore += CalculateObjectNestedScore(hitObjects[i]);
 
-            foreach (var obj in beatmap.HitObjects)
+            return totalNestedScore / objectCount;
+        }
+
+        internal static double CalculateObjectNestedScore(HitObject obj)
+        {
+            switch (obj)
             {
-                switch (obj)
-                {
-                    case Slider s:
-                        // 1 for head, 1 for tail, plus repeats
-                        amountOfBigTicks += 2 + s.RepeatCount;
-                        amountOfSmallTicks += s.NestedHitObjects.Count(nho => nho is SliderTick);
-                        break;
+                case Slider s:
+                    int smallTicks = 0;
+                    var nested = s.NestedHitObjects;
+                    for (int i = 0; i < nested.Count; i++)
+                    {
+                        if (nested[i] is SliderTick)
+                            smallTicks++;
+                    }
 
-                    case Spinner sp:
-                        spinnerScore += calculateSpinnerScore(sp);
-                        break;
-                }
+                    // 1 for head, 1 for tail, plus repeats
+                    return (2 + s.RepeatCount) * big_tick_score + smallTicks * small_tick_score;
+
+                case Spinner sp:
+                    return calculateSpinnerScore(sp);
+
+                default:
+                    return 0;
             }
-
-            double sliderScore = amountOfBigTicks * big_tick_score + amountOfSmallTicks * small_tick_score;
-
-            return (sliderScore + spinnerScore) / objectCount;
         }
 
         /// <remarks>
@@ -94,7 +103,13 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Utils
 
             if (objectCount > 0)
             {
-                int breakLength = beatmap.Breaks.Select(b => (int)Math.Round(b.EndTime) - (int)Math.Round(b.StartTime)).Sum();
+                int breakLength = 0;
+                for (int i = 0; i < beatmap.Breaks.Count; i++)
+                {
+                    var b = beatmap.Breaks[i];
+                    breakLength += (int)Math.Round(b.EndTime) - (int)Math.Round(b.StartTime);
+                }
+
                 drainLength = ((int)Math.Round(beatmap.HitObjects[^1].StartTime) - (int)Math.Round(beatmap.HitObjects[0].StartTime) - breakLength) / 1000;
             }
 

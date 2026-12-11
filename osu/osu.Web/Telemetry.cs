@@ -406,15 +406,18 @@ namespace osu.Web
 
             // Capture only missed display deadlines or sustained repeats. A slow update/audio
             // callback can still meet the next display deadline and must not consume the capture budget.
-            double maxUpdHz = host?.UpdateThread?.ActiveHz ?? 0;
+            var upd = host?.UpdateThread;
+            double maxUpdHz = upd == null ? 0 : ((host?.IsActive.Value ?? true) ? upd.ActiveHz : upd.InactiveHz);
             if (StutterCapturePolicy.ShouldCapture(interval, p, c.EmptyRun, endedRun, maxUpdHz))
                 triggerFlight("draw", StutterCapturePolicy.IsSevere(interval, p, c.EmptyRun, endedRun));
 
             if (late || slow)
                 addSpike(c, late ? "late" : "slow", interval, work, gc0, gc1, gcPause, missed, tex, queued);
 
-            // the update thread delivered nothing for one or more refreshes: the previous image stayed on screen
-            if (endedRun > 0 && c.StarveSpikes < max_starve_spikes)
+            // the update thread delivered nothing for one or more refreshes: the previous image stayed on screen.
+            // Suppress expected beat-frequency 1-2 frame repeats when updateHz < display refresh (e.g. 180 Hz menus on 360 Hz panel).
+            bool beatExpected = maxUpdHz > 0 && p < (1000.0 / maxUpdHz) * 0.98;
+            if (endedRun > 0 && (!beatExpected || endedRun * p >= 33) && c.StarveSpikes < max_starve_spikes)
             {
                 c.StarveSpikes++;
                 addSpike(c, "starve", endedRun * p, work, gc0, gc1, gcPause, endedRun, tex, queued);
@@ -470,12 +473,15 @@ namespace osu.Web
                 }
             }
 
-            double p = period;
+            double targetHz = (host?.IsActive.Value ?? true) ? thread.ActiveHz : thread.InactiveHz;
+            double expectedMs = targetHz > 0 ? 1000.0 / targetHz : period;
 
-            if (work > Math.Max(4, p * 0.5))
+            if (work > Math.Max(6, expectedMs * 0.8))
                 addSpike(c, "slow", interval, work, gc0, gc1, gcPause);
-            else if (interval > p * 2 && interval < 1000)
-                // the work was short but the frame came late: the limiter overslept or the thread was stopped (GC, scheduling)
+            else if (c != input && interval > Math.Max(12, expectedMs * 2.5) && interval < 1000)
+                // the work was short but the frame came late relative to this thread's own cadence:
+                // the limiter overslept or the thread was stopped (GC, scheduling).
+                // Input thread intentionally futex-sleeps when idle, so skip gap spikes there.
                 addSpike(c, "gap", interval, work, gc0, gc1, gcPause);
         }
 
@@ -504,6 +510,22 @@ namespace osu.Web
 
                     if (++tick % ticks_per_window != 0)
                         continue;
+
+                    // Do not emit 10s aggregate windows while the tab is hidden; reset counters quietly so resumption is clean.
+                    if (!WebNative.IsPageVisible)
+                    {
+                        windowStart = now();
+                        _ = channel(draw, true);
+                        _ = channel(update, false);
+                        _ = channel(audio, false);
+                        _ = channel(input, false);
+                        for (int i = 0; i < 3; i++) lastGc[i] = GC.CollectionCount(i);
+                        lastPause = totalPause();
+                        lastAlloc = GC.GetTotalAllocatedBytes();
+                        lastCompleted = ThreadPool.CompletedWorkItemCount;
+                        _ = WebResourcePackStore.TakeStats();
+                        continue;
+                    }
 
                     var j = new Json().Str("k", "w").Num("at", unixMs()).Num("dur", Math.Round(msSince(windowStart)));
                     windowStart = now();
@@ -547,10 +569,8 @@ namespace osu.Web
 
                     // Always collect O(1) wasm + sbrk memory stats without taking the dlmalloc lock.
                     // Full mallinfo() takes 11-21 ms under the global malloc lock at 1+ GB heap, so keep it opt-in (XC_MEM_STATS=1).
-                    if (fullMemStats && !playing && (++memoryMapWindow % 6 == 1))
-                        j.Raw("mem", memoryMap(full: true));
-                    else if (++memoryMapWindow % 6 == 1)
-                        j.Raw("mem", memoryMap(full: false));
+                    if (++memoryMapWindow % 6 == 1)
+                        j.Raw("mem", memoryMap(full: fullMemStats && !playing));
 
                     var res = WebResourcePackStore.TakeStats();
                     if (res.Reads > 0 || res.Misses > 0)

@@ -14,6 +14,7 @@ using osu.Framework.Graphics.OpenGL.Shaders;
 using osu.Framework.Graphics.OpenGL.Textures;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Rendering.Vertices;
 using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
@@ -274,7 +275,8 @@ namespace osu.Framework.Graphics.OpenGL
         // index buffer) and size, and handed to the next buffer of the same kind.
         private readonly Dictionary<(Type, int), Stack<(int vao, int vbo)>> vertexArrayPool = new Dictionary<(Type, int), Stack<(int, int)>>();
         private long pooledVertexBytes;
-        private const long max_pooled_vertex_bytes = 32L * 1024 * 1024;
+        private static readonly long max_pooled_vertex_bytes =
+            Environment.GetEnvironmentVariable("XC_IOS_COMPAT") == "1" ? 4L * 1024 * 1024 : 32L * 1024 * 1024;
 
         internal bool TryTakePooledVertexArray(Type kind, int bytes, out int vaoId, out int vboId)
         {
@@ -808,7 +810,12 @@ namespace osu.Framework.Graphics.OpenGL
         }
 
         protected override IUniformBuffer<TData> CreateUniformBuffer<TData>()
-            => new GLUniformBuffer<TData>(this);
+        {
+            if (typeof(TData) == typeof(GlobalUniformData))
+                return (IUniformBuffer<TData>)(object)new GLGlobalUniformBuffer(this);
+
+            return new GLUniformBuffer<TData>(this);
+        }
 
         protected override IShaderStorageBufferObject<TData> CreateShaderStorageBufferObject<TData>(int uboSize, int ssboSize)
             => new GLShaderStorageBufferObject<TData>(this, uboSize, ssboSize);
@@ -822,6 +829,12 @@ namespace osu.Framework.Graphics.OpenGL
         protected override IVertexBatch<TVertex> CreateLinearBatch<TVertex>(int size, int maxBuffers, PrimitiveTopology topology)
             => new GLLinearBatch<TVertex>(this, size, maxBuffers, topology);
 
-        protected override IVertexBatch<TVertex> CreateQuadBatch<TVertex>(int size, int maxBuffers) => new GLQuadBatch<TVertex>(this, size, maxBuffers);
+        protected override IVertexBatch<TVertex> CreateQuadBatch<TVertex>(int size, int maxBuffers)
+        {
+            if (typeof(TVertex) == typeof(TexturedVertex2D))
+                return (IVertexBatch<TVertex>)(object)new GLTexturedQuadBatch(this, size, maxBuffers);
+
+            return new GLQuadBatch<TVertex>(this, size, maxBuffers);
+        }
     }
 }

@@ -10,11 +10,14 @@ using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Difficulty.Utils;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Osu.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Osu.Difficulty.Skills;
 using osu.Game.Rulesets.Osu.Difficulty.Utils;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Scoring.Legacy;
 using osu.Game.Utils;
 
 namespace osu.Game.Rulesets.Osu.Difficulty
@@ -23,26 +26,97 @@ namespace osu.Game.Rulesets.Osu.Difficulty
     {
         public override int Version => 20260706;
 
+        // Incremental prefix state for CalculateTimed() so O(N) beatmap metadata & legacy score simulation
+        // don't turn into O(N^2) work + thousands of OsuScoreProcessor allocations during gameplay.
+        private IBeatmap? progressiveBeatmap;
+        private IBeatmap? cachedBaseBeatmap;
+        private int cachedLegacyScoreBaseMultiplier;
+        private int progressiveCount;
+        private int progressiveHitCircleCount;
+        private int progressiveSliderCount;
+        private int progressiveSpinnerCount;
+        private int progressiveMaxCombo;
+        private double progressiveNestedScoreSum;
+        private readonly OsuLegacyScoreSimulator progressiveSimulator = new OsuLegacyScoreSimulator();
+        private LegacyScoreAttributes progressiveScoreAttributes;
+
         public OsuDifficultyCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatmap)
             : base(ruleset, beatmap)
         {
         }
 
+        private static void addCombo(HitObject hitObject, ref int combo)
+        {
+            if (hitObject.Judgement.MaxResult.AffectsCombo())
+                combo++;
+
+            var nested = hitObject.NestedHitObjects;
+            for (int i = 0; i < nested.Count; i++)
+                addCombo(nested[i], ref combo);
+        }
+
+        private void accumulateObject(HitObject obj)
+        {
+            switch (obj)
+            {
+                case HitCircle:
+                    progressiveHitCircleCount++;
+                    break;
+
+                case Slider:
+                    progressiveSliderCount++;
+                    break;
+
+                case Spinner:
+                    progressiveSpinnerCount++;
+                    break;
+            }
+
+            addCombo(obj, ref progressiveMaxCombo);
+            progressiveNestedScoreSum += LegacyScoreUtils.CalculateObjectNestedScore(obj);
+            progressiveSimulator.SimulateObject(obj, ref progressiveScoreAttributes);
+        }
+
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         {
-            if (beatmap.HitObjects.Count == 0)
+            var hitObjects = beatmap.HitObjects;
+            int totalHits = hitObjects.Count;
+            if (totalHits == 0)
                 return new OsuDifficultyAttributes { Mods = mods };
 
-            var aim = skills.OfType<Aim>().Single(a => a.IncludeSliders);
-            var aimWithoutSliders = skills.OfType<Aim>().Single(a => !a.IncludeSliders);
-            var speed = skills.OfType<Speed>().Single();
-            var flashlight = skills.OfType<Flashlight>().SingleOrDefault();
-            var reading = skills.OfType<Reading>().Single();
+            Aim? aim = null;
+            Aim? aimWithoutSliders = null;
+            Speed? speed = null;
+            Flashlight? flashlight = null;
+            Reading? reading = null;
 
-            double aimDifficultyValue = aim.DifficultyValue();
-            double aimNoSlidersDifficultyValue = aimWithoutSliders.DifficultyValue();
-            double speedDifficultyValue = speed.DifficultyValue();
-            double readingDifficultyValue = reading.DifficultyValue();
+            for (int i = 0; i < skills.Length; i++)
+            {
+                switch (skills[i])
+                {
+                    case Aim a:
+                        if (a.IncludeSliders) aim = a;
+                        else aimWithoutSliders = a;
+                        break;
+
+                    case Speed s:
+                        speed = s;
+                        break;
+
+                    case Flashlight f:
+                        flashlight = f;
+                        break;
+
+                    case Reading r:
+                        reading = r;
+                        break;
+                }
+            }
+
+            double aimDifficultyValue = aim!.DifficultyValue();
+            double aimNoSlidersDifficultyValue = aimWithoutSliders!.DifficultyValue();
+            double speedDifficultyValue = speed!.DifficultyValue();
+            double readingDifficultyValue = reading!.DifficultyValue();
 
             double aimDifficultStrainCount = aim.CountTopWeightedStrains(aimDifficultyValue);
             double speedDifficultStrainCount = speed.CountTopWeightedObjectDifficulties(speedDifficultyValue);
@@ -60,11 +134,37 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
             double difficultSliders = aim.GetDifficultSliders();
 
-            int hitCircleCount = beatmap.HitObjects.Count(h => h is HitCircle);
-            int sliderCount = beatmap.HitObjects.Count(h => h is Slider);
-            int spinnerCount = beatmap.HitObjects.Count(h => h is Spinner);
+            IBeatmap baseBeatmap = WorkingBeatmap.Beatmap;
+            if (!ReferenceEquals(cachedBaseBeatmap, baseBeatmap))
+            {
+                cachedBaseBeatmap = baseBeatmap;
+                cachedLegacyScoreBaseMultiplier = LegacyScoreUtils.CalculateDifficultyPeppyStars(baseBeatmap);
+            }
 
-            int totalHits = beatmap.HitObjects.Count;
+            if (ReferenceEquals(beatmap, progressiveBeatmap) && totalHits == progressiveCount + 1)
+            {
+                accumulateObject(hitObjects[progressiveCount]);
+                progressiveCount = totalHits;
+            }
+            else
+            {
+                progressiveBeatmap = beatmap;
+                progressiveCount = totalHits;
+                progressiveHitCircleCount = 0;
+                progressiveSliderCount = 0;
+                progressiveSpinnerCount = 0;
+                progressiveMaxCombo = 0;
+                progressiveNestedScoreSum = 0;
+                progressiveScoreAttributes = default;
+                progressiveSimulator.Begin(WorkingBeatmap);
+
+                for (int i = 0; i < totalHits; i++)
+                    accumulateObject(hitObjects[i]);
+            }
+
+            int hitCircleCount = progressiveHitCircleCount;
+            int sliderCount = progressiveSliderCount;
+            int spinnerCount = progressiveSpinnerCount;
 
             double aimRating = calculateAimDifficultyRating(aimDifficultyValue);
             double aimNoSlidersRating = calculateAimDifficultyRating(aimNoSlidersDifficultyValue);
@@ -81,11 +181,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (flashlight is not null)
                 flashlightRating = calculateDifficultyRating(flashlight.DifficultyValue());
 
-            double sliderNestedScorePerObject = LegacyScoreUtils.CalculateNestedScorePerObject(beatmap, totalHits);
-            double legacyScoreBaseMultiplier = LegacyScoreUtils.CalculateDifficultyPeppyStars(WorkingBeatmap.Beatmap);
-
-            var simulator = new OsuLegacyScoreSimulator();
-            var scoreAttributes = simulator.Simulate(WorkingBeatmap, beatmap);
+            double sliderNestedScorePerObject = progressiveNestedScoreSum / totalHits;
+            double legacyScoreBaseMultiplier = cachedLegacyScoreBaseMultiplier;
+            var scoreAttributes = progressiveSimulator.BuildAttributes(progressiveScoreAttributes);
 
             double baseAimPerformance = OsuPerformanceCalculator.DifficultyToPerformance(aimRating);
             double baseSpeedPerformance = HarmonicSkill.DifficultyToPerformance(speedRating);
@@ -117,7 +215,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                 ReadingDifficultNoteCount = readingDifficultNoteCount,
                 AimTopWeightedSliderFactor = aimTopWeightedSliderFactor,
                 SpeedTopWeightedSliderFactor = speedTopWeightedSliderFactor,
-                MaxCombo = beatmap.GetMaxCombo(),
+                MaxCombo = progressiveMaxCombo,
                 HitCircleCount = hitCircleCount,
                 SliderCount = sliderCount,
                 SpinnerCount = spinnerCount,

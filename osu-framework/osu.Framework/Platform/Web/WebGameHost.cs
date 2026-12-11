@@ -137,6 +137,10 @@ namespace osu.Framework.Platform.Web
 
         protected override bool ShouldGenerateDrawNodes(bool hasUnreadFrame)
         {
+            // When the browser tab is hidden, WebDrawWorker pauses rendering; skip DrawNode generation too.
+            if (!WebNative.IsPageVisible)
+                return false;
+
             if (!draw_node_pacing || !hasUnreadFrame)
                 return true;
 

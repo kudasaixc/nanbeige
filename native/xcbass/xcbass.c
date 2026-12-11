@@ -188,6 +188,7 @@ typedef struct Chan {
 
   // device playback (non-decode channels)
   int playing; // 0 stop, 1 play, 2 pause
+  int devIdx;  // index in g_devChans (-1 if not active on device)
   double reqMs; // latency probe: when this sample channel was asked to play (0 = already measured)
   int voice; int32_t voiceGen; // direct worklet voice playing this channel (slot + 1, 0 = none) and its generation
   int64_t devEndG;
@@ -240,15 +241,48 @@ static Chan* get_chan(DWORD h) {
   return (Chan*)p;
 }
 
-static Chan* new_chan(int type) {
+static Chan* new_chan_unlocked(int type) {
   Chan* c = (Chan*)calloc(1, sizeof(Chan));
   if (!c) return NULL;
   pthread_mutexattr_t a; pthread_mutexattr_init(&a); pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
   pthread_mutex_init(&c->m, &a);
-  c->type = type; c->vol = 1; c->pan = 0; c->dir = 1; c->chans = 2;
-  c->handle = alloc_handle(type, c);
-  if (!c->handle) { free(c); return NULL; }
+  c->type = type; c->vol = 1; c->pan = 0; c->dir = 1; c->chans = 2; c->devIdx = -1;
   return c;
+}
+
+static Chan* new_chan(int type) {
+  Chan* c = new_chan_unlocked(type);
+  if (!c) return NULL;
+  c->handle = alloc_handle(type, c);
+  if (!c->handle) { pthread_mutex_destroy(&c->m); free(c); return NULL; }
+  return c;
+}
+
+// Active top-level (non-decode, non-mixer-child) channels currently playing on the device.
+// Protected by g_lock. Avoids scanning all MAXH (32768) handle slots 375 times/sec in device_block.
+static Chan** g_devChans;
+static int g_ndevChans, g_capDevChans;
+static void dev_add(Chan* c) {
+  if (!c || c->devIdx >= 0 || (c->flags & F_DECODE) || c->mixer) return;
+  if (g_ndevChans == g_capDevChans) {
+    int ncap = g_capDevChans ? g_capDevChans * 2 : 16;
+    Chan** p = (Chan**)realloc(g_devChans, sizeof(Chan*) * ncap);
+    if (!p) return;
+    g_devChans = p; g_capDevChans = ncap;
+  }
+  c->devIdx = g_ndevChans;
+  g_devChans[g_ndevChans++] = c;
+}
+static void dev_remove(Chan* c) {
+  if (!c || c->devIdx < 0) return;
+  int idx = c->devIdx;
+  int lastIdx = --g_ndevChans;
+  if (idx < lastIdx) {
+    Chan* last = g_devChans[lastIdx];
+    g_devChans[idx] = last;
+    last->devIdx = idx;
+  }
+  c->devIdx = -1;
 }
 
 // ------------------------------------------------------------------------------------------------ device state
@@ -290,8 +324,19 @@ static void probe_mixed(struct Chan* k);
 //   voice i at 8 + i * 8: [0] state (0 free, 1 playing, 2 stop requested, 3 being written)  [1] generation
 //                         [2] PCM address (stereo float32)  [3] frames  [4] source frames per output frame (float)
 //                         [5] left gain (float)  [6] right gain (float)  [7] request time (us modulo 1e9)
-#define NVOICE 32
+#define NVOICE 64
 static int32_t* g_voices;
+static int32_t g_syncPagesRequested;
+static void maybe_sync_worklet_mem(uintptr_t endAddr) {
+  if (!g_voices) return;
+  int32_t needPage = (int32_t)((endAddr >> 16) + 1);
+  int32_t curPage = __atomic_load_n(&g_voices[0], __ATOMIC_RELAXED);
+  if (needPage <= curPage) return;
+  int32_t prev = __atomic_load_n(&g_syncPagesRequested, __ATOMIC_RELAXED);
+  if (needPage <= prev) return;
+  if (__atomic_compare_exchange_n(&g_syncPagesRequested, &prev, needPage, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+    MAIN_THREAD_ASYNC_EM_ASM({ globalThis.xcAudioSyncMemory?.(); });
+}
 static void voice_start(struct Chan* k);
 static void voice_stop(struct Chan* k);
 static void voice_update(struct Chan* k);
@@ -455,7 +500,12 @@ static void to_stereo(const float* in, float* out, int frames, int chans) {
 
 static _Thread_local float* t_scratch; static _Thread_local int t_scratchCap;
 static float* scratch(int samples) {
-  if (t_scratchCap < samples) { free(t_scratch); t_scratchCap = samples + 1024; t_scratch = (float*)malloc(sizeof(float) * t_scratchCap); }
+  if (t_scratchCap < samples) {
+    int ncap = samples + 1024;
+    float* p = (float*)malloc(sizeof(float) * ncap);
+    if (!p) return NULL;
+    free(t_scratch); t_scratch = p; t_scratchCap = ncap;
+  }
   return t_scratch;
 }
 
@@ -471,6 +521,7 @@ static int decoder_read(Chan* c, float* out, int frames) {
   while (done < frames) {
     int want = frames - done;
     float* tmp = c->chans <= 2 ? out + done * 2 : scratch(want * c->chans);
+    if (!tmp) break;
     int got = dec_raw(c, tmp, want);
     if (got > 0) { to_stereo(tmp, out + done * 2, got, c->chans); done += got; c->pos += got; }
     if (got < want) {
@@ -514,8 +565,14 @@ static float tempo_transpose(Chan* c) { return powf(2.0f, c->pitch / 12.0f); }
 
 static int tempo_bypass(Chan* c) { return fabsf(tempo_ratio(c) - 1.0f) < 1e-6f && fabsf(c->pitch) < 1e-6f; }
 
-static void tempo_tbuf(Chan* c, int frames) {
-  if (c->tcap < frames) { free(c->tbuf); c->tcap = frames + 1024; c->tbuf = (float*)malloc(sizeof(float) * c->tcap * 2); }
+static int tempo_tbuf(Chan* c, int frames) {
+  if (c->tcap < frames) {
+    int ncap = frames + 1024;
+    float* p = (float*)malloc(sizeof(float) * ncap * 2);
+    if (!p) return 0;
+    free(c->tbuf); c->tbuf = p; c->tcap = ncap;
+  }
+  return c->tbuf != NULL || frames <= 0;
 }
 
 static double tempo_latency_src(Chan* c) {
@@ -529,7 +586,7 @@ static void tempo_activate(Chan* c) {
   double startPos = chan_pos(c->src);
   xs_set_transpose(c->st, tempo_transpose(c));
   int need = xs_output_seek_length(c->st, r);
-  tempo_tbuf(c, need);
+  if (!tempo_tbuf(c, need)) return;
   int got = chan_read(c->src, c->tbuf, need);
   if (got < need) memset(c->tbuf + got * 2, 0, sizeof(float) * (need - got) * 2);
   xs_output_seek(c->st, c->tbuf, need);
@@ -560,7 +617,7 @@ static int tempo_read(Chan* c, float* out, int frames) {
   c->inAcc += frames * (double)r;
   int inFrames = (int)c->inAcc;
   c->inAcc -= inFrames;
-  tempo_tbuf(c, inFrames);
+  if (inFrames && !tempo_tbuf(c, inFrames)) { memset(out, 0, sizeof(float) * frames * 2); return frames; }
   int got = inFrames ? chan_read(c->src, c->tbuf, inFrames) : 0;
   if (got < inFrames) memset(c->tbuf + got * 2, 0, sizeof(float) * (inFrames - got) * 2);
   xs_process(c->st, c->tbuf, inFrames, out, frames);
@@ -739,7 +796,7 @@ static int kid_render(Chan* m, Chan* k, float* out, int frames) {
     return got;
   }
 
-  if (!k->rb) { k->rb = (float*)calloc((MAX_KIDS_TMP + 8) * 2, sizeof(float)); k->rbLen = 0; k->rpos = 0; }
+  if (!k->rb) { k->rb = (float*)calloc((MAX_KIDS_TMP + 8) * 2, sizeof(float)); if (!k->rb) { memset(out, 0, sizeof(float) * frames * 2); return 0; } k->rbLen = 0; k->rpos = 0; }
   if (k->rbLen == 0) { // prime with one frame of history so cubic interpolation has a left neighbour
     k->rb[0] = k->rb[1] = 0; k->rbLen = 1; k->rpos = 1;
   }
@@ -827,9 +884,27 @@ static void probe_mixed(Chan* k) {
   __atomic_add_fetch(&g_ctrl[14], (int32_t)depth, __ATOMIC_RELAXED);
 }
 
+static int fx_is_direct_compatible(Fx* f) {
+  for (; f; f = f->next) {
+    if (f->type == FX_VOLUME) continue;
+    if (f->type == FX_PEAKEQ && fabsf(f->peq.fGain) < 1e-4f) continue;
+    if (f->type == FX_BQF) {
+      if (f->bqf.lFilter == 0 && f->bqf.fCenter >= 22000.0f) continue; // open lowpass
+      if (f->bqf.lFilter == 1 && f->bqf.fCenter <= 1.0f) continue;     // open highpass
+      if ((f->bqf.lFilter == 6 || f->bqf.lFilter == 7 || f->bqf.lFilter == 8) && fabsf(f->bqf.fGain) < 1e-4f) continue;
+    }
+    return 0;
+  }
+  return 1;
+}
+
 static void voice_params(Chan* k, float* l, float* r, float* step) {
   float vol = k->vol * g_masterVolume;
-  for (Chan* m = k->mixer; m; m = m->mixer) vol *= m->vol;
+  for (Fx* f = k->fx; f; f = f->next) if (f->type == FX_VOLUME) vol *= f->volume;
+  for (Chan* m = k->mixer; m; m = m->mixer) {
+    vol *= m->vol;
+    for (Fx* f = m->fx; f; f = f->next) if (f->type == FX_VOLUME) vol *= f->volume;
+  }
   float pan = k->pan < -1 ? -1 : k->pan > 1 ? 1 : k->pan;
   *l = vol * (pan > 0 ? 1 - pan : 1); *r = vol * (pan < 0 ? 1 + pan : 1);
   *step = k->freqAttr / (float)g_rate;
@@ -839,15 +914,15 @@ static int32_t* voice_slot(Chan* k) {
   int32_t* v = g_voices + 8 + (k->voice - 1) * 8;
   return __atomic_load_n(&v[1], __ATOMIC_ACQUIRE) == k->voiceGen ? v : NULL; // the slot may have been reused since
 }
-// Only what the worklet reproduces exactly: a one-shot sample, no effect anywhere on its way to the device, every
-// mixer above it playing. Anything else keeps the regular (ring) path.
+// Only what the worklet reproduces exactly: a one-shot sample, no non-volume effect anywhere on its way to the device,
+// every mixer above it playing. Anything else keeps the regular (ring) path.
 static void voice_start(Chan* k) {
   k->voice = 0;
-  if (!g_voices || !g_ctrl || k->type != T_SAMPCHAN || !k->sample || (k->flags & F_LOOP) || k->fx || !k->mixer) return;
+  if (!g_voices || !g_ctrl || k->type != T_SAMPCHAN || !k->sample || (k->flags & F_LOOP) || !fx_is_direct_compatible(k->fx) || !k->mixer) return;
   if (!__atomic_load_n(&g_ctrl[6], __ATOMIC_RELAXED)) return; // output not running: nothing would consume the voice
   Chan* m = k->mixer;
   for (;; m = m->mixer) {
-    if (m->type != T_MIXER || m->fx) return;
+    if (m->type != T_MIXER || !fx_is_direct_compatible(m->fx)) return;
     if (!m->mixer) break;
     if (m->mflags & MIX_CHAN_PAUSE) return;
   }
@@ -856,7 +931,11 @@ static void voice_start(Chan* k) {
   int64_t pos = k->pos;
   if (pos < 0 || pos >= s->frames || k->freqAttr <= 0) return;
   uintptr_t end = (uintptr_t)(s->pcm + s->frames * 2);
-  if ((end >> 16) >= (uintptr_t)__atomic_load_n(&g_voices[0], __ATOMIC_RELAXED)) return; // memory grew past what the worklet sees
+  if ((end >> 16) >= (uintptr_t)__atomic_load_n(&g_voices[0], __ATOMIC_RELAXED)) {
+    // memory grew past what the worklet sees: push the new buffer immediately so subsequent hits use direct voices
+    maybe_sync_worklet_mem(end);
+    return;
+  }
   for (int i = 0; i < NVOICE; i++) {
     int32_t* v = g_voices + 8 + i * 8;
     int32_t expected = 0;
@@ -884,6 +963,13 @@ static void voice_update(Chan* k) {
   float l, r, step; voice_params(k, &l, &r, &step);
   memcpy(&v[4], &step, 4); memcpy(&v[5], &l, 4); memcpy(&v[6], &r, 4);
 }
+static void voice_update_tree(Chan* c) {
+  if (!c) return;
+  if (c->voice) voice_update(c);
+  if (c->type == T_MIXER) {
+    for (int i = 0; i < c->nkids; i++) voice_update_tree(c->kids[i]);
+  }
+}
 // The worklet reads the PCM without any lock: wait until no voice still points into a block before freeing it.
 static void voice_release_pcm(const float* pcm, int64_t frames) {
   if (!g_voices || !pcm) return;
@@ -910,12 +996,12 @@ static void voice_release_pcm(const float* pcm, int64_t frames) {
   }
 }
 
-static _Thread_local float* t_kidbuf;
 static void mixer_mix(Chan* m, float* out, int frames) {
   memset(out, 0, sizeof(float) * frames * 2);
-  if (!t_kidbuf) t_kidbuf = (float*)malloc(sizeof(float) * (MAX_KIDS_TMP + 8) * 2);
-  // nested mixers may recurse: use a local buffer per depth
-  float* kb = (float*)malloc(sizeof(float) * frames * 2);
+  // nested mixers may recurse: use a stack buffer for standard 128-frame blocks (zero mallocs on mix_thread)
+  float stackBuf[BLOCK * 2];
+  float* kb = frames <= BLOCK ? stackBuf : (float*)malloc(sizeof(float) * frames * 2);
+  if (!kb) return;
   for (int i = 0; i < m->nkids; i++) {
     Chan* k = m->kids[i];
     if (k->mflags & MIX_CHAN_PAUSE) continue;
@@ -931,7 +1017,7 @@ static void mixer_mix(Chan* m, float* out, int frames) {
       queue_syncs(k, SYNC_END, 0, k->endG);
     }
   }
-  free(kb);
+  if (kb != stackBuf) free(kb);
   m->mpos += frames;
 }
 
@@ -954,11 +1040,12 @@ static Chan g_devMix; // pseudo-mixer standing for the output device (only .freq
 
 static void device_block(float* out, int frames) {
   memset(out, 0, sizeof(float) * frames * 2);
-  float* kb = (float*)malloc(sizeof(float) * frames * 2);
-  for (int i = 1; i < MAXH; i++) {
-    if (g_slots[i].type == T_FREE || g_slots[i].type == T_FX || g_slots[i].type == T_SYNC || g_slots[i].type == T_SAMPLE) continue;
-    Chan* c = (Chan*)g_slots[i].p;
-    if (!c || c->playing != 1 || (c->flags & F_DECODE) || c->mixer) continue;
+  float stackBuf[BLOCK * 2];
+  float* kb = frames <= BLOCK ? stackBuf : (float*)malloc(sizeof(float) * frames * 2);
+  if (!kb) return;
+  for (int i = g_ndevChans - 1; i >= 0; i--) {
+    Chan* c = g_devChans[i];
+    if (!c || c->playing != 1 || (c->flags & F_DECODE) || c->mixer) { dev_remove(c); continue; }
     // resample to the device rate (e.g. osu-framework's 44.1 kHz BASSmix mixer on a 48 kHz output)
     g_devMix.freq = g_rate;
     int got = kid_render(&g_devMix, c, kb, frames);
@@ -966,9 +1053,9 @@ static void device_block(float* out, int frames) {
     apply_volpan(c, kb, frames);
     lvl_store(c, kb, frames, g_blockG);
     for (int s = 0; s < frames * 2; s++) out[s] += kb[s];
-    if (got < frames && c->type != T_MIXER) { c->playing = 0; queue_syncs(c, SYNC_END, 0, g_blockG + got); }
+    if (got < frames && c->type != T_MIXER) { c->playing = 0; dev_remove(c); queue_syncs(c, SYNC_END, 0, g_blockG + got); }
   }
-  free(kb);
+  if (kb != stackBuf) free(kb);
   if (g_masterVolume != 1) for (int s = 0; s < frames * 2; s++) out[s] *= g_masterVolume;
   // soft clip protection
   for (int s = 0; s < frames * 2; s++) { float x = out[s]; if (x > 1.5f) x = 1.5f; else if (x < -1.5f) x = -1.5f; out[s] = x; }
@@ -1025,8 +1112,9 @@ static void start_output(void) {
   if (g_ring) return;
   g_ring = (float*)calloc(RING_FRAMES * 2, sizeof(float));
   g_ctrl = (int32_t*)calloc(16, sizeof(int32_t));
-  g_ctrl[2] = RING_FRAMES;
   g_voices = (int32_t*)calloc(8 + NVOICE * 8 + 128, sizeof(int32_t));
+  if (!g_ring || !g_ctrl || !g_voices) { free(g_ring); free(g_ctrl); free(g_voices); g_ring = NULL; g_ctrl = NULL; g_voices = NULL; return; }
+  g_ctrl[2] = RING_FRAMES;
   g_ctrl[7] = (int32_t)(uintptr_t)g_voices;
   int ms = (int)g_config[0x1B];
   g_base = ms > 0 ? ms * g_rate / 1000 + BLOCK : 1024;
@@ -1052,6 +1140,7 @@ static void detach_from_mixer(Chan* k) {
 
 static void free_chan(Chan* c) {
   if (!c) return;
+  dev_remove(c);
   queue_syncs(c, SYNC_FREE, 0, 0);
   detach_from_mixer(c);
   if (c->type == T_MIXER) { for (int i = 0; i < c->nkids; i++) { c->kids[i]->mixer = NULL; kid_reset(c->kids[i]); } free(c->kids); }
@@ -1060,8 +1149,8 @@ static void free_chan(Chan* c) {
   // drop pending syncs for this channel
   int w = 0; for (int i = 0; i < g_npending; i++) if (g_pending[i].chan != c->handle || (g_pending[i].proc && 0)) g_pending[w++] = g_pending[i];
   g_npending = w;
-  free_handle(c->handle);
   pthread_mutex_lock(&c->m);
+  free_handle(c->handle);
   if (c->type == T_DECODER) {
     close_decoder(c);
     free(c->data);
@@ -1134,12 +1223,24 @@ EXPORT float BASS_GetCPU(void) { return 0; }
 EXPORT BOOL BASS_SetVolume(float v) { g_masterVolume = v < 0 ? 0 : v > 1 ? 1 : v; ok(); return TRUE; }
 EXPORT float BASS_GetVolume(void) { ok(); return g_masterVolume; }
 
-// --- streams
-static Chan* stream_from_memory(uint8_t* data, size_t size, DWORD flags) {
-  Chan* c = new_chan(T_DECODER);
+// --- streams (decode / MP3 seek-table scan runs OUTSIDE g_lock so mix_thread & AudioThread never stall)
+static Chan* stream_from_memory(uint8_t* data, size_t size, DWORD flags, const BASS_FILEPROCS* procs, void* user) {
+  Chan* c = new_chan_unlocked(T_DECODER);
   if (!c) { free(data); fail(E_MEM); return NULL; }
-  c->data = data; c->size = size; c->flags = flags; c->device = g_curDevice;
-  if (!open_decoder(c)) { free_handle(c->handle); close_decoder(c); free(c->data); free(c); fail(E_FILEFORM); return NULL; }
+  c->data = data; c->size = size; c->flags = flags;
+  if (!open_decoder(c)) {
+    close_decoder(c); free(c->data); pthread_mutex_destroy(&c->m); free(c);
+    fail(E_FILEFORM); return NULL;
+  }
+  lock();
+  c->device = g_curDevice;
+  c->handle = alloc_handle(T_DECODER, c);
+  if (c->handle && procs) { c->procs = *procs; c->procsUser = user; c->hasProcs = 1; }
+  unlock();
+  if (!c->handle) {
+    close_decoder(c); free(c->data); pthread_mutex_destroy(&c->m); free(c);
+    fail(E_MEM); return NULL;
+  }
   return c;
 }
 
@@ -1158,10 +1259,7 @@ EXPORT DWORD BASS_StreamCreateFileUser(DWORD system, DWORD flags, const BASS_FIL
     if (got == 0 || got == (DWORD)-1) break;
     n += got;
   }
-  lock();
-  Chan* c = stream_from_memory(buf, n, flags);
-  if (c) { c->procs = *procs; c->procsUser = user; c->hasProcs = 1; }
-  unlock();
+  Chan* c = stream_from_memory(buf, n, flags, procs, user);
   if (!c) { if (procs->close) procs->close(user); return 0; }
   ok(); return c->handle;
 }
@@ -1177,13 +1275,14 @@ EXPORT DWORD BASS_StreamCreateFile(BOOL mem, const void* file, QWORD offset, QWO
     FILE* f = fopen((const char*)file, "rb");
     if (!f) return fail(E_FILEOPEN);
     fseek(f, 0, SEEK_END); long sz = ftell(f);
-    if (sz < 0) { fclose(f); return fail(E_FILEOPEN); }
+    if (sz < 0 || (long)offset > sz) { fclose(f); return fail(E_FILEOPEN); }
     size = length ? (size_t)length : (size_t)(sz - (long)offset);
     data = (uint8_t*)malloc(size + 16);
+    if (!data) { fclose(f); return fail(E_MEM); }
     fseek(f, (long)offset, SEEK_SET);
     size = fread(data, 1, size, f); fclose(f);
   }
-  lock(); Chan* c = stream_from_memory(data, size, flags); unlock();
+  Chan* c = stream_from_memory(data, size, flags, NULL, NULL);
   if (!c) return 0;
   ok(); return c->handle;
 }
@@ -1222,13 +1321,19 @@ static float* decode_all(const uint8_t* data, size_t size, int* freq, int* chans
   tmp.data = (uint8_t*)data; tmp.size = size;
   if (!open_decoder(&tmp)) { close_decoder(&tmp); return NULL; }
   int64_t cap = tmp.len > 0 ? tmp.len + 1024 : tmp.freq * 10;
-  float* pcm = (float*)malloc(sizeof(float) * cap * 2);
-  int64_t n = 0;
+  float* pcm = (float*)malloc(sizeof(float) * (size_t)cap * 2);
   float* raw = (float*)malloc(sizeof(float) * 4096 * (tmp.chans > 2 ? tmp.chans : 2));
+  if (!pcm || !raw) { free(pcm); free(raw); close_decoder(&tmp); return NULL; }
+  int64_t n = 0;
   for (;;) {
     int got = dec_raw(&tmp, raw, 4096);
     if (got <= 0) break;
-    if (n + got > cap) { cap = (n + got) * 2; pcm = (float*)realloc(pcm, sizeof(float) * cap * 2); }
+    if (n + got > cap) {
+      int64_t ncap = (n + got) * 2;
+      float* npcm = (float*)realloc(pcm, sizeof(float) * (size_t)ncap * 2);
+      if (!npcm) { free(pcm); free(raw); close_decoder(&tmp); return NULL; }
+      pcm = npcm; cap = ncap;
+    }
     to_stereo(raw, pcm + n * 2, got, tmp.chans);
     n += got;
   }
@@ -1244,27 +1349,38 @@ EXPORT DWORD BASS_SampleLoad(BOOL mem, const void* file, QWORD offset, DWORD len
   else {
     FILE* f = fopen((const char*)file, "rb");
     if (!f) return fail(E_FILEOPEN);
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, (long)offset, SEEK_SET);
+    fseek(f, 0, SEEK_END); long sz = ftell(f);
+    if (sz < 0 || (long)offset > sz) { fclose(f); return fail(E_FILEOPEN); }
+    fseek(f, (long)offset, SEEK_SET);
     size = length ? length : (size_t)(sz - (long)offset);
-    owned = (uint8_t*)malloc(size); size = fread(owned, 1, size, f); fclose(f); data = owned;
+    owned = (uint8_t*)malloc(size ? size : 1);
+    if (!owned) { fclose(f); return fail(E_MEM); }
+    size = fread(owned, 1, size, f); fclose(f); data = owned;
   }
   int freq, chans; int64_t frames;
   float* pcm = decode_all(data, size, &freq, &chans, &frames); // outside the lock: can take a while
   free(owned);
   if (!pcm) return fail(E_FILEFORM);
   Sample* s = (Sample*)calloc(1, sizeof(Sample));
+  if (!s) { free(pcm); return fail(E_MEM); }
   s->pcm = pcm; s->frames = frames; s->freq = freq; s->chans = chans; s->flags = flags; s->max = max ? (int)max : 1; s->vol = 1;
   lock(); s->handle = alloc_handle(T_SAMPLE, s); unlock();
   if (!s->handle) { free(pcm); free(s); return fail(E_MEM); }
+  maybe_sync_worklet_mem((uintptr_t)(pcm + frames * 2));
   ok(); return s->handle;
 }
 
 EXPORT DWORD BASS_SampleCreate(DWORD length, DWORD freq, DWORD chans, DWORD max, DWORD flags) {
-  Sample* s = (Sample*)calloc(1, sizeof(Sample));
   int bps = sample_bytes(flags);
+  if (!chans || !bps) return fail(E_ILLPARAM);
+  Sample* s = (Sample*)calloc(1, sizeof(Sample));
+  if (!s) return fail(E_MEM);
   s->frames = length / (bps * chans); s->pcm = (float*)calloc((size_t)s->frames * 2 + 2, sizeof(float));
+  if (!s->pcm) { free(s); return fail(E_MEM); }
   s->freq = (int)freq; s->chans = (int)chans; s->flags = flags; s->max = max ? (int)max : 1; s->vol = 1;
   lock(); s->handle = alloc_handle(T_SAMPLE, s); unlock();
+  if (!s->handle) { free(s->pcm); free(s); return fail(E_MEM); }
+  maybe_sync_worklet_mem((uintptr_t)(s->pcm + s->frames * 2));
   ok(); return s->handle;
 }
 EXPORT BOOL BASS_SampleSetData(DWORD h, const void* buf) {
@@ -1292,8 +1408,13 @@ EXPORT BOOL BASS_SampleFree(DWORD h) {
   if (!s || t != T_SAMPLE) { unlock(); return fail(E_HANDLE); }
   // free channels of this sample
   for (int i = 1; i < MAXH; i++) if (g_slots[i].type == T_SAMPCHAN && ((Chan*)g_slots[i].p)->sample == s) free_chan((Chan*)g_slots[i].p);
-  free_handle(h); voice_release_pcm(s->pcm, s->frames); free(s->pcm); free(s);
-  unlock(); ok(); return TRUE;
+  float* pcm = s->pcm; int64_t frames = s->frames;
+  free_handle(h); free(s);
+  unlock();
+  // release direct voices & free PCM outside g_lock: waiting for worklet acknowledgement can sleep up to 60 ms
+  voice_release_pcm(pcm, frames);
+  free(pcm);
+  ok(); return TRUE;
 }
 
 EXPORT BOOL BASS_SampleGetInfo(DWORD h, BASS_SAMPLE* info) {
@@ -1331,7 +1452,10 @@ EXPORT DWORD BASS_SampleGetChannels(DWORD h, DWORD* chans) {
 }
 EXPORT BOOL BASS_SampleStop(DWORD h) {
   lock();
-  for (int i = 1; i < MAXH; i++) if (g_slots[i].type == T_SAMPCHAN && ((Chan*)g_slots[i].p)->sample && ((Chan*)g_slots[i].p)->sample->handle == h) ((Chan*)g_slots[i].p)->playing = 0;
+  for (int i = 1; i < MAXH; i++) if (g_slots[i].type == T_SAMPCHAN && ((Chan*)g_slots[i].p)->sample && ((Chan*)g_slots[i].p)->sample->handle == h) {
+    Chan* c = (Chan*)g_slots[i].p;
+    c->playing = 0; dev_remove(c); voice_stop(c);
+  }
   unlock(); ok(); return TRUE;
 }
 
@@ -1367,7 +1491,7 @@ EXPORT BOOL BASS_ChannelSetAttribute(DWORD h, DWORD attrib, float value) {
     case A_REVERSE_DIR: if (c->type == T_REVERSE) c->dir = value < 0 ? -1 : 1; else r = FALSE; break;
     default: break; // tempo algorithm options, buffer, noramp etc. are accepted and ignored
   }
-  if (c->voice) voice_update(c);
+  if (c->voice || (attrib == A_VOL && c->type == T_MIXER)) voice_update_tree(c);
   pthread_mutex_unlock(&c->m);
   unlock();
   if (!r) return fail(E_ILLTYPE);
@@ -1514,6 +1638,7 @@ EXPORT BOOL BASS_ChannelPlay(DWORD h, BOOL restart) {
   if (restart) { chan_seek(c, 0); c->ended = 0; }
   if (c->ended && c->type != T_MIXER) { chan_seek(c, 0); c->ended = 0; }
   c->playing = 1;
+  dev_add(c);
   unlock(); ok(); return TRUE;
 }
 EXPORT BOOL BASS_ChannelPause(DWORD h) {
@@ -1521,33 +1646,76 @@ EXPORT BOOL BASS_ChannelPause(DWORD h) {
   if (!c) { unlock(); return fail(E_HANDLE); }
   if (c->flags & F_DECODE) { unlock(); return fail(E_DECODE); }
   if (c->playing != 1) { unlock(); return fail(E_NOPLAY); }
-  c->playing = 2; unlock(); ok(); return TRUE;
+  c->playing = 2; dev_remove(c); unlock(); ok(); return TRUE;
 }
 EXPORT BOOL BASS_ChannelStop(DWORD h) {
   lock(); Chan* c = get_chan(h);
   if (!c) { unlock(); return fail(E_HANDLE); }
-  c->playing = 0;
+  c->playing = 0; dev_remove(c); voice_stop(c);
   queue_syncs(c, SYNC_STOP, 0, 0);
   if (c->flags & F_AUTOFREE) free_chan(c);
   unlock(); ok(); return TRUE;
 }
 EXPORT BOOL BASS_ChannelUpdate(DWORD h, DWORD length) { (void)h; (void)length; deliver_syncs(); ok(); return TRUE; }
+static _Thread_local struct { DWORD h; Chan* c; int depth; } t_extLocks[8];
 EXPORT BOOL BASS_ChannelLock(DWORD h, BOOL l) {
-  Chan* c; lock(); c = get_chan(h); unlock();
-  if (!c) return fail(E_HANDLE);
-  if (l) pthread_mutex_lock(&c->m); else pthread_mutex_unlock(&c->m);
-  ok(); return TRUE;
+  if (l) {
+    // Follow global lock order g_lock -> c->m so free_chan cannot UAF c between lookup and mutex_lock.
+    lock();
+    Chan* c = get_chan(h);
+    if (!c) { unlock(); return fail(E_HANDLE); }
+    pthread_mutex_lock(&c->m);
+    for (int i = 0; i < 8; i++) {
+      if (t_extLocks[i].c == c) { t_extLocks[i].depth++; break; }
+      if (t_extLocks[i].depth == 0) { t_extLocks[i].h = h; t_extLocks[i].c = c; t_extLocks[i].depth = 1; break; }
+    }
+    unlock();
+    ok(); return TRUE;
+  } else {
+    // Unlock via thread-local cache without acquiring g_lock (avoids lock-order inversion deadlock with mix_thread).
+    for (int i = 0; i < 8; i++) {
+      if (t_extLocks[i].depth > 0 && t_extLocks[i].h == h) {
+        Chan* c = t_extLocks[i].c;
+        if (--t_extLocks[i].depth == 0) { t_extLocks[i].h = 0; t_extLocks[i].c = NULL; }
+        pthread_mutex_unlock(&c->m);
+        ok(); return TRUE;
+      }
+    }
+    return fail(E_HANDLE);
+  }
 }
 
 // --- levels / data
+#define FFT_STACK_MAX 2048
+static _Thread_local float t_hann[FFT_STACK_MAX];
+static _Thread_local int t_hann_n = 0;
+
 static void fft_mag(const float* in, int n, float* out, DWORD flags) {
   // radix-2 complex FFT on n real samples (Hann window unless disabled); out gets n/2 magnitudes
-  float* re = (float*)malloc(sizeof(float) * n); float* im = (float*)calloc(n, sizeof(float));
+  float re_s[FFT_STACK_MAX], im_s[FFT_STACK_MAX];
+  float* re = n <= FFT_STACK_MAX ? re_s : (float*)malloc(sizeof(float) * (size_t)n);
+  float* im = n <= FFT_STACK_MAX ? im_s : (float*)malloc(sizeof(float) * (size_t)n);
+  if (!re || !im) {
+    if (re != re_s) free(re);
+    if (im != im_s) free(im);
+    memset(out, 0, sizeof(float) * (size_t)(n / 2));
+    return;
+  }
+  memset(im, 0, sizeof(float) * (size_t)n);
   double mean = 0;
   if (flags & DATA_FFT_REMOVEDC) { for (int i = 0; i < n; i++) mean += in[i]; mean /= n; }
-  for (int i = 0; i < n; i++) {
-    float w = (flags & DATA_FFT_NOWINDOW) ? 1.f : 0.5f * (1 - cosf(2 * (float)M_PI * i / (n - 1)));
-    re[i] = (float)(in[i] - mean) * w;
+  if (flags & DATA_FFT_NOWINDOW) {
+    for (int i = 0; i < n; i++) re[i] = (float)(in[i] - mean);
+  } else if (n <= FFT_STACK_MAX) {
+    if (t_hann_n != n) {
+      float inv = n > 1 ? 2.f * (float)M_PI / (float)(n - 1) : 0.f;
+      for (int i = 0; i < n; i++) t_hann[i] = 0.5f * (1.f - cosf(inv * (float)i));
+      t_hann_n = n;
+    }
+    for (int i = 0; i < n; i++) re[i] = (float)(in[i] - mean) * t_hann[i];
+  } else {
+    float inv = n > 1 ? 2.f * (float)M_PI / (float)(n - 1) : 0.f;
+    for (int i = 0; i < n; i++) re[i] = (float)(in[i] - mean) * (0.5f * (1.f - cosf(inv * (float)i)));
   }
   for (int i = 1, j = 0; i < n; i++) {
     int bit = n >> 1;
@@ -1569,7 +1737,8 @@ static void fft_mag(const float* in, int n, float* out, DWORD flags) {
   }
   float scale = 2.f / n;
   for (int i = 0; i < n / 2; i++) out[i] = sqrtf(re[i] * re[i] + im[i] * im[i]) * scale;
-  free(re); free(im);
+  if (re != re_s) free(re);
+  if (im != im_s) free(im);
 }
 
 static int fft_size(DWORD length) { return 256 << (length & 0x7); }
@@ -1589,34 +1758,51 @@ static int lvl_window(Chan* c, float* out, int frames) {
   return frames;
 }
 
-static DWORD get_data_live(Chan* c, void* buffer, DWORD length) {
-  if (length == DATA_AVAILABLE) return 0;
+static DWORD get_data_live_unlocked(Chan* c, void* buffer, DWORD length) {
+  // Called with g_lock HELD; unlocks g_lock before returning so FFT/conversion run lock-free.
+  if (length == DATA_AVAILABLE) { unlock(); return 0; }
   if (length & DATA_FFT256) {
     int n = fft_size(length);
-    float* w = (float*)malloc(sizeof(float) * n * 2); float* mono = (float*)malloc(sizeof(float) * n);
+    float w_s[FFT_STACK_MAX * 2], mono_s[FFT_STACK_MAX], tmp_s[FFT_STACK_MAX / 2];
+    float* w = n <= FFT_STACK_MAX ? w_s : (float*)malloc(sizeof(float) * (size_t)n * 2);
+    if (!w) { unlock(); return 0; }
     lvl_window(c, w, n);
+    unlock(); // release g_lock before FFT so the real-time mixer is never blocked
+    float* mono = n <= FFT_STACK_MAX ? mono_s : (float*)malloc(sizeof(float) * (size_t)n);
+    if (!mono) { if (w != w_s) free(w); return 0; }
     if (length & DATA_FFT_INDIVIDUAL) {
       float* o = (float*)buffer;
-      float* tmp = (float*)malloc(sizeof(float) * n / 2);
-      for (int ch = 0; ch < 2; ch++) { for (int i = 0; i < n; i++) mono[i] = w[i * 2 + ch]; fft_mag(mono, n, tmp, length); for (int i = 0; i < n / 2; i++) o[i * 2 + ch] = tmp[i]; }
-      free(tmp);
+      float* tmp = n <= FFT_STACK_MAX ? tmp_s : (float*)malloc(sizeof(float) * (size_t)(n / 2));
+      if (tmp) {
+        for (int ch = 0; ch < 2; ch++) { for (int i = 0; i < n; i++) mono[i] = w[i * 2 + ch]; fft_mag(mono, n, tmp, length); for (int i = 0; i < n / 2; i++) o[i * 2 + ch] = tmp[i]; }
+        if (tmp != tmp_s) free(tmp);
+      }
     } else {
       for (int i = 0; i < n; i++) mono[i] = 0.5f * (w[i * 2] + w[i * 2 + 1]);
       fft_mag(mono, n, (float*)buffer, length);
     }
-    free(w); free(mono);
+    if (w != w_s) free(w);
+    if (mono != mono_s) free(mono);
     return (DWORD)(n * 2 * 4);
   }
   int bytes = (int)(length & 0x0fffffff);
   int isFloat = (length & DATA_FLOAT) || (c->flags & F_FLOAT);
   int bps = isFloat ? 4 : 2;
   int frames = bytes / (2 * bps);
-  if (frames <= 0) return 0;
-  float* w = (float*)malloc(sizeof(float) * frames * 2);
+  if (frames <= 0) { unlock(); return 0; }
+  if (isFloat) {
+    lvl_window(c, (float*)buffer, frames);
+    unlock();
+    return (DWORD)(frames * 2 * bps);
+  }
+  float w_s[FFT_STACK_MAX * 2];
+  float* w = frames <= FFT_STACK_MAX ? w_s : (float*)malloc(sizeof(float) * (size_t)frames * 2);
+  if (!w) { unlock(); return 0; }
   lvl_window(c, w, frames);
-  if (isFloat) memcpy(buffer, w, sizeof(float) * frames * 2);
-  else { int16_t* o = (int16_t*)buffer; for (int i = 0; i < frames * 2; i++) { float v = w[i] * 32768.f; o[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); } }
-  free(w);
+  unlock();
+  int16_t* o = (int16_t*)buffer;
+  for (int i = 0; i < frames * 2; i++) { float v = w[i] * 32768.f; o[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+  if (w != w_s) free(w);
   return (DWORD)(frames * 2 * bps);
 }
 
@@ -1627,10 +1813,12 @@ static DWORD get_data_decode(Chan* c, void* buffer, DWORD length) {
   if (length & DATA_FFT256) {
     int n = fft_size(length);
     float* st = (float*)malloc(sizeof(float) * n * 2);
+    if (!st) { fail(E_MEM); return (DWORD)-1; }
     int got = chan_read(c, st, n);
     if (got <= 0) { free(st); fail(E_ENDED); return (DWORD)-1; }
     if (got < n) memset(st + got * 2, 0, sizeof(float) * (n - got) * 2);
     float* mono = (float*)malloc(sizeof(float) * n);
+    if (!mono) { free(st); fail(E_MEM); return (DWORD)-1; }
     for (int i = 0; i < n; i++) mono[i] = 0.5f * (st[i * 2] + st[i * 2 + 1]);
     fft_mag(mono, n, (float*)buffer, length);
     free(st); free(mono);
@@ -1642,6 +1830,7 @@ static DWORD get_data_decode(Chan* c, void* buffer, DWORD length) {
   int frames = bytes / (ch * bps);
   if (frames <= 0) return 0;
   float* st = (float*)malloc(sizeof(float) * frames * 2);
+  if (!st) { fail(E_MEM); return (DWORD)-1; }
   int got = chan_read(c, st, frames);
   if (got <= 0) { free(st); fail(E_ENDED); return (DWORD)-1; }
   for (int i = 0; i < got; i++) for (int k = 0; k < ch; k++) {
@@ -1668,23 +1857,36 @@ EXPORT DWORD BASS_ChannelGetData(DWORD h, void* buffer, DWORD length) {
     if (r != (DWORD)-1) ok();
     return r;
   }
-  DWORD r = get_data_live(c, buffer, length);
-  unlock(); ok(); return r;
+  DWORD r = get_data_live_unlocked(c, buffer, length);
+  ok(); return r;
 }
 
 static void level_calc(Chan* c, float* levels, float seconds, DWORD flags) {
   int frames = (int)(seconds * (c->mixer ? c->mixer->freq : g_rate)); if (frames < 1) frames = 1; if (frames > LVL_FRAMES - BLOCK) frames = LVL_FRAMES - BLOCK;
-  float* w = (float*)malloc(sizeof(float) * frames * 2);
-  lvl_window(c, w, frames);
-  double a[2] = { 0, 0 };
-  for (int i = 0; i < frames; i++) for (int k = 0; k < 2; k++) {
-    double v = fabs(w[i * 2 + k]);
-    if (flags & LEVEL_RMS) a[k] += v * v; else if (v > a[k]) a[k] = v;
+  if (!c->lvl) {
+    c->lvl = (float*)calloc(LVL_FRAMES * 2, sizeof(float));
+    c->lvlEnd = g_mixG;
+    levels[0] = 0;
+    if (!(flags & LEVEL_MONO)) levels[1] = 0;
+    return;
   }
-  if (flags & LEVEL_RMS) { a[0] = sqrt(a[0] / frames); a[1] = sqrt(a[1] / frames); }
-  if (flags & LEVEL_MONO) levels[0] = (float)((flags & LEVEL_RMS) ? sqrt((a[0] * a[0] + a[1] * a[1]) / 2) : (a[0] > a[1] ? a[0] : a[1]));
+  int64_t end = heard_g(); if (end > c->lvlEnd) end = c->lvlEnd;
+  int64_t start = end - frames;
+  int64_t oldest = c->lvlEnd - LVL_FRAMES + BLOCK;
+  double a[2] = { 0, 0 };
+  const float* lvl = c->lvl;
+  int rms = (flags & LEVEL_RMS) != 0;
+  for (int i = 0; i < frames; i++) {
+    int64_t g = start + i;
+    if (g < oldest || g < 0) continue;
+    int idx = (int)(g & (LVL_FRAMES - 1)) * 2;
+    double v0 = fabs(lvl[idx]), v1 = fabs(lvl[idx + 1]);
+    if (rms) { a[0] += v0 * v0; a[1] += v1 * v1; }
+    else { if (v0 > a[0]) a[0] = v0; if (v1 > a[1]) a[1] = v1; }
+  }
+  if (rms) { a[0] = sqrt(a[0] / frames); a[1] = sqrt(a[1] / frames); }
+  if (flags & LEVEL_MONO) levels[0] = (float)(rms ? sqrt((a[0] * a[0] + a[1] * a[1]) / 2) : (a[0] > a[1] ? a[0] : a[1]));
   else { levels[0] = (float)a[0]; levels[1] = (float)a[1]; }
-  free(w);
 }
 
 EXPORT BOOL BASS_ChannelGetLevelEx(DWORD h, float* levels, float length, DWORD flags) {
@@ -1704,8 +1906,10 @@ EXPORT DWORD BASS_ChannelGetLevel(DWORD h) {
 // --- syncs
 static DWORD add_sync(Chan* c, DWORD type, QWORD param, SYNCPROC proc, void* user, int mixer) {
   Sync* s = (Sync*)calloc(1, sizeof(Sync));
+  if (!s) return 0;
   s->type = type; s->param = param; s->proc = proc; s->user = user; s->owner = c; s->mixer = mixer;
   s->handle = alloc_handle(T_SYNC, s);
+  if (!s->handle) { free(s); return 0; }
   s->next = c->syncs; c->syncs = s;
   return s->handle;
 }
@@ -1739,9 +1943,11 @@ EXPORT DWORD BASS_ChannelSetFX(DWORD h, DWORD type, int priority) {
   lock(); Chan* c = get_chan(h);
   if (!c) { unlock(); return fail(E_HANDLE); }
   Fx* f = (Fx*)calloc(1, sizeof(Fx));
+  if (!f) { unlock(); return fail(E_MEM); }
   f->type = (int)type; f->priority = priority; f->owner = c; f->dirty = 1; f->volume = 1;
   f->bqf.fCenter = 1000; f->bqf.fQ = 0.7071f; f->bqf.lChannel = -1;
   f->handle = alloc_handle(T_FX, f);
+  if (!f->handle) { free(f); unlock(); return fail(E_MEM); }
   // insert by descending priority
   Fx** pp = &c->fx;
   while (*pp && (*pp)->priority >= priority) pp = &(*pp)->next;
@@ -1759,7 +1965,7 @@ EXPORT BOOL BASS_FXSetParameters(DWORD fx, const void* params) {
   if (!f || t != T_FX) { unlock(); return fail(E_HANDLE); }
   if (f->type == FX_BQF) f->bqf = *(const BASS_BFX_BQF*)params;
   else if (f->type == FX_PEAKEQ) f->peq = *(const BASS_BFX_PEAKEQ*)params;
-  else if (f->type == FX_VOLUME) f->volume = ((const float*)params)[1];
+  else if (f->type == FX_VOLUME) { f->volume = ((const float*)params)[1]; if (f->owner) voice_update_tree(f->owner); }
   f->dirty = 1;
   unlock(); ok(); return TRUE;
 }
@@ -1869,14 +2075,21 @@ EXPORT BOOL BASS_Mixer_StreamAddChannelEx(DWORD mixer, DWORD chan, DWORD flags, 
   if (!m || m->type != T_MIXER || !k) { unlock(); return fail(E_HANDLE); }
   if (!(k->flags & F_DECODE)) { unlock(); return fail(E_DECODE); }
   if (k->mixer) detach_from_mixer(k);
+  dev_remove(k);
   pthread_mutex_lock(&m->m);
-  if (m->nkids == m->capkids) { m->capkids = m->capkids ? m->capkids * 2 : 16; m->kids = (Chan**)realloc(m->kids, sizeof(Chan*) * m->capkids); }
+  if (m->nkids == m->capkids) {
+    int ncap = m->capkids ? m->capkids * 2 : 16;
+    Chan** nk = (Chan**)realloc(m->kids, sizeof(Chan*) * ncap);
+    if (!nk) { pthread_mutex_unlock(&m->m); unlock(); return fail(E_MEM); }
+    m->kids = nk; m->capkids = ncap;
+  }
   m->kids[m->nkids++] = k;
   pthread_mutex_unlock(&m->m);
   k->mixer = m; k->mflags = flags; k->volInit = 0;
   if (!(flags & MIX_CHAN_PAUSE)) probe_request(k);
   kid_reset(k);
-  if (!k->lvl) { k->lvl = (float*)calloc(LVL_FRAMES * 2, sizeof(float)); k->lvlEnd = g_mixG; }
+  // Allocate 64 KB level history eagerly for music/mixer channels, lazily (in lvl_window) for one-shot hitsounds.
+  if (!k->lvl && k->type != T_SAMPCHAN) { k->lvl = (float*)calloc(LVL_FRAMES * 2, sizeof(float)); k->lvlEnd = g_mixG; }
   unlock(); ok(); return TRUE;
 }
 EXPORT BOOL BASS_Mixer_StreamAddChannel(DWORD mixer, DWORD chan, DWORD flags) { return BASS_Mixer_StreamAddChannelEx(mixer, chan, flags, 0, 0); }
@@ -1966,8 +2179,8 @@ EXPORT BOOL BASS_Mixer_ChannelGetLevelEx(DWORD h, float* levels, float length, D
 EXPORT DWORD BASS_Mixer_ChannelGetData(DWORD h, void* buffer, DWORD length) {
   lock(); Chan* c = get_chan(h);
   if (!c) { unlock(); fail(E_HANDLE); return (DWORD)-1; }
-  DWORD r = get_data_live(c, buffer, length);
-  unlock(); ok(); return r;
+  DWORD r = get_data_live_unlocked(c, buffer, length);
+  ok(); return r;
 }
 
 EXPORT DWORD BASS_Mixer_ChannelSetSync(DWORD h, DWORD type, QWORD param, SYNCPROC proc, void* user) {

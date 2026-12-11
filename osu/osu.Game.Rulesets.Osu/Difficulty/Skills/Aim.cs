@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using osu.Framework.Utils;
 using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Skills;
@@ -22,11 +23,39 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
     public class Aim : VariableLengthStrainSkill
     {
         public readonly bool IncludeSliders;
+        private readonly bool hasAutopilot;
+        private readonly bool hasMagnetised;
+        private readonly float magnetisedStrength;
+        private readonly bool hasTouchDevice;
+        private readonly bool hasRelax;
 
         public Aim(Mod[] mods, bool includeSliders)
             : base(mods)
         {
             IncludeSliders = includeSliders;
+
+            foreach (Mod mod in mods)
+            {
+                switch (mod)
+                {
+                    case OsuModAutopilot:
+                        hasAutopilot = true;
+                        break;
+
+                    case OsuModMagnetised m when !hasMagnetised:
+                        hasMagnetised = true;
+                        magnetisedStrength = m.AttractionStrength.Value;
+                        break;
+
+                    case OsuModTouchDevice:
+                        hasTouchDevice = true;
+                        break;
+
+                    case OsuModRelax:
+                        hasRelax = true;
+                        break;
+                }
+            }
         }
 
         private double currentStrain;
@@ -40,7 +69,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
         protected override double StrainValueAt(DifficultyHitObject current)
         {
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 return 0;
 
             double decay = strainDecay(((OsuDifficultyHitObject)current).AdjustedDeltaTime);
@@ -66,11 +95,8 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
             double totalDifficulty = calculateTotalValue(snapDifficulty, agilityDifficulty, flowDifficulty);
 
-            if (Mods.Any(m => m is OsuModMagnetised))
-            {
-                float magnetisedStrength = Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+            if (hasMagnetised)
                 totalDifficulty *= 1.0 - magnetisedStrength;
-            }
 
             totalDifficulty *= 0.985 + DiffUtils.Pow(Math.Max(0, ((OsuDifficultyHitObject)current).OverallDifficulty), 2) / 4000;
 
@@ -90,14 +116,14 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             double pSnap = calculateSnapFlowProbability(flowDifficulty / combinedSnapDifficulty);
             double pFlow = 1 - pSnap;
 
-            if (Mods.Any(m => m is OsuModTouchDevice))
+            if (hasTouchDevice)
             {
                 // we don't adjust agility here since agility represents TD difficulty in a decent enough way
                 snapDifficulty = DiffUtils.Pow(snapDifficulty, 0.89);
                 combinedSnapDifficulty = DiffUtils.Norm(combined_snap_norm_exponent, snapDifficulty, agilityDifficulty);
             }
 
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
             {
                 combinedSnapDifficulty *= 0.75;
                 flowDifficulty *= 0.6;
@@ -135,12 +161,20 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             if (sliderStrains.Count == 0)
                 return 0;
 
-            double maxSliderStrain = sliderStrains.Max();
+            double maxSliderStrain = sliderStrains[0];
+            for (int i = 1; i < sliderStrains.Count; i++)
+            {
+                if (sliderStrains[i] > maxSliderStrain)
+                    maxSliderStrain = sliderStrains[i];
+            }
 
             if (maxSliderStrain == 0)
                 return 0;
 
-            return sliderStrains.Sum(strain => DiffUtils.Logistic(strain / maxSliderStrain, 0.5, 12.0));
+            double sum = 0;
+            for (int i = 0; i < sliderStrains.Count; i++)
+                sum += DiffUtils.Logistic(sliderStrains[i] / maxSliderStrain, 0.5, 12.0);
+            return sum;
         }
 
         public double CountTopWeightedSliders(double difficultyValue)
@@ -154,19 +188,25 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
                 return 0;
 
             // Use a weighted sum of all strains. Constants are arbitrary and give nice values
-            return sliderStrains.Sum(s => DiffUtils.Logistic(s / consistentTopStrain, 0.88, 10, 1.1));
+            double sum = 0;
+            for (int i = 0; i < sliderStrains.Count; i++)
+                sum += DiffUtils.Logistic(sliderStrains[i] / consistentTopStrain, 0.88, 10, 1.1);
+            return sum;
         }
+
+        private readonly List<StrainPeak> reducedStrainsBuffer = new List<StrainPeak>();
 
         public override double DifficultyValue()
         {
             double difficulty = 0;
             double time = 0;
 
-            var strains = getReducedStrainPeaks();
+            int skipCount = populateReducedStrainPeaks(reducedStrainsBuffer);
 
             // Difficulty is a continuous weighted sum of the sorted strains
-            foreach (StrainPeak strain in strains)
+            for (int i = skipCount; i < reducedStrainsBuffer.Count; i++)
             {
+                StrainPeak strain = reducedStrainsBuffer[i];
                 /* Weighting function can be thought of as:
                         b
                         ∫ DecayWeight^x dx
@@ -196,19 +236,25 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         }
 
         /// <summary>
-        /// Returns a sorted enumerable of strain peaks with the highest values reduced.
+        /// Populates <paramref name="strains"/> with the sorted strain peaks (starting at the returned index) with the highest values reduced.
+        /// Reuses a scratch list and sorts in-place to avoid O(N^2) StrainPeak[]/int[] allocations during CalculateTimed().
         /// </summary>
-        /// <returns></returns>
-        private IEnumerable<StrainPeak> getReducedStrainPeaks()
+        private int populateReducedStrainPeaks(List<StrainPeak> strains)
         {
             const int reduced_section_time = 4000;
             const double reduced_strain_baseline = 0.727;
 
+            strains.Clear();
+
             // Sections with 0 strain are excluded to avoid worst-case time complexity of the following sort (e.g. /b/2351871).
             // These sections will not contribute to the difficulty.
-            List<StrainPeak> strains = GetCurrentStrainPeaks()
-                                       .Where(p => p.Value > 0)
-                                       .ToList();
+            List<StrainPeak> source = GetCurrentStrainPeaksList();
+            for (int i = 0; i < source.Count; i++)
+            {
+                StrainPeak p = source[i];
+                if (p.Value > 0)
+                    strains.Add(p);
+            }
 
             const int chunk_size = 20;
             double time = 0;
@@ -235,7 +281,10 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
                 skipCount++;
             }
 
-            return strains.Skip(skipCount).OrderByDescending(p => p.Value);
+            if (strains.Count - skipCount > 1)
+                DiffUtils.SortDescending(CollectionsMarshal.AsSpan(strains).Slice(skipCount));
+
+            return skipCount;
         }
     }
 }

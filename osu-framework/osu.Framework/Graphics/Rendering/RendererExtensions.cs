@@ -4,6 +4,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.OpenGL.Batches;
 using osu.Framework.Graphics.OpenGL.Buffers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering.Vertices;
@@ -55,8 +56,6 @@ namespace osu.Framework.Graphics.Rendering
             RectangleF coordRect = texture.GetTextureRect(textureCoords ?? textureRect);
             RectangleF inflatedCoordRect = coordRect.Inflate(inflationAmount);
 
-            vertexAction ??= renderer.DefaultQuadBatch.AddAction;
-
             // We split the triangle into two, such that we can obtain smooth edges with our
             // texture coordinate trick. We might want to revert this to drawing a single
             // triangle in case we ever need proper texturing, or if the additional vertices
@@ -64,38 +63,51 @@ namespace osu.Framework.Graphics.Rendering
             SRGBColour topColour = (drawColour.TopLeft + drawColour.TopRight) / 2;
             SRGBColour bottomColour = (drawColour.BottomLeft + drawColour.BottomRight) / 2;
 
-            vertexAction(new TexturedVertex2D(renderer)
+            var v0 = new TexturedVertex2D(renderer)
             {
                 Position = vertexTriangle.P0,
                 TexturePosition = new Vector2((inflatedCoordRect.Left + inflatedCoordRect.Right) / 2, inflatedCoordRect.Top),
                 TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
                 BlendRange = inflationAmount,
                 Colour = topColour.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v1 = new TexturedVertex2D(renderer)
             {
                 Position = vertexTriangle.P1,
                 TexturePosition = new Vector2(inflatedCoordRect.Left, inflatedCoordRect.Bottom),
                 TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
                 BlendRange = inflationAmount,
                 Colour = drawColour.BottomLeft.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v2 = new TexturedVertex2D(renderer)
             {
                 Position = (vertexTriangle.P1 + vertexTriangle.P2) / 2,
                 TexturePosition = new Vector2((inflatedCoordRect.Left + inflatedCoordRect.Right) / 2, inflatedCoordRect.Bottom),
                 TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
                 BlendRange = inflationAmount,
                 Colour = bottomColour.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v3 = new TexturedVertex2D(renderer)
             {
                 Position = vertexTriangle.P2,
                 TexturePosition = new Vector2(inflatedCoordRect.Right, inflatedCoordRect.Bottom),
                 TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
                 BlendRange = inflationAmount,
                 Colour = drawColour.BottomRight.SRGB,
-            });
+            };
+
+            if (vertexAction == null && renderer.DefaultQuadBatch is ITexturedQuadBatch fastBatch)
+            {
+                fastBatch.AddQuad(in v0, in v1, in v2, in v3);
+            }
+            else
+            {
+                vertexAction ??= renderer.DefaultQuadBatch.AddAction;
+                vertexAction(v0);
+                vertexAction(v1);
+                vertexAction(v2);
+                vertexAction(v3);
+            }
 
             long area = (long)vertexTriangle.Area;
 
@@ -146,40 +158,53 @@ namespace osu.Framework.Graphics.Rendering
             RectangleF inflatedCoordRect = coordRect.Inflate(inflationAmount);
             Vector2 blendRange = blendRangeOverride ?? inflationAmount;
 
-            vertexAction ??= renderer.DefaultQuadBatch.AddAction;
+            var texRectVec = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom);
 
-            vertexAction(new TexturedVertex2D(renderer)
+            var v0 = new TexturedVertex2D(renderer)
             {
                 Position = vertexQuad.BottomLeft,
                 TexturePosition = new Vector2(inflatedCoordRect.Left, inflatedCoordRect.Bottom),
-                TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
+                TextureRect = texRectVec,
                 BlendRange = blendRange,
                 Colour = drawColour.BottomLeft.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v1 = new TexturedVertex2D(renderer)
             {
                 Position = vertexQuad.BottomRight,
                 TexturePosition = new Vector2(inflatedCoordRect.Right, inflatedCoordRect.Bottom),
-                TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
+                TextureRect = texRectVec,
                 BlendRange = blendRange,
                 Colour = drawColour.BottomRight.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v2 = new TexturedVertex2D(renderer)
             {
                 Position = vertexQuad.TopRight,
                 TexturePosition = new Vector2(inflatedCoordRect.Right, inflatedCoordRect.Top),
-                TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
+                TextureRect = texRectVec,
                 BlendRange = blendRange,
                 Colour = drawColour.TopRight.SRGB,
-            });
-            vertexAction(new TexturedVertex2D(renderer)
+            };
+            var v3 = new TexturedVertex2D(renderer)
             {
                 Position = vertexQuad.TopLeft,
                 TexturePosition = new Vector2(inflatedCoordRect.Left, inflatedCoordRect.Top),
-                TextureRect = new Vector4(texRect.Left, texRect.Top, texRect.Right, texRect.Bottom),
+                TextureRect = texRectVec,
                 BlendRange = blendRange,
                 Colour = drawColour.TopLeft.SRGB,
-            });
+            };
+
+            if (vertexAction == null && renderer.DefaultQuadBatch is ITexturedQuadBatch fastBatch)
+            {
+                fastBatch.AddQuad(in v0, in v1, in v2, in v3);
+            }
+            else
+            {
+                vertexAction ??= renderer.DefaultQuadBatch.AddAction;
+                vertexAction(v0);
+                vertexAction(v1);
+                vertexAction(v2);
+                vertexAction(v3);
+            }
 
             long area = (long)vertexQuad.Area;
 

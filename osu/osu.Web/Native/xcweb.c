@@ -334,6 +334,14 @@ EM_JS(void, xc_gl_submit, (const int32_t* cmds, int cmdInts, const uint8_t* data
         gl.uniformMatrix4fv(webglGetUniformLocation(loc), tr, f32, (dataBase + off) >>> 2, 16);
         break;
       }
+      case 41: // ENABLE_VERTEX_ATTRIB_ARRAY
+        gl.enableVertexAttribArray(h32[p++]);
+        break;
+      case 42: { // VERTEX_ATTRIB_POINTER
+        var idx = h32[p++], sz = h32[p++], ty = h32[p++], norm = !!h32[p++], str = h32[p++], off = h32[p++];
+        gl.vertexAttribPointer(idx, sz, ty, norm, str, off);
+        break;
+      }
     }
   }
 });

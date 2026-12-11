@@ -24,6 +24,16 @@ namespace osu.Game.Screens.Play.Break
             };
         }
 
-        protected override void OnCountChanged(double count) => counter.Text = ((int)Math.Ceiling(count / 1000)).ToString();
+        private int lastSeconds = int.MinValue;
+
+        protected override void OnCountChanged(double count)
+        {
+            int seconds = (int)Math.Ceiling(count / 1000);
+            if (seconds == lastSeconds)
+                return;
+
+            lastSeconds = seconds;
+            counter.Text = seconds.ToString();
+        }
     }
 }

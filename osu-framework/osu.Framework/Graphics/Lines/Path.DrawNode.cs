@@ -31,6 +31,7 @@ namespace osu.Framework.Graphics.Lines
             private IUniformBuffer<PathParameters>? parametersBuffer;
 
             private IVertexBatch<PathVertex>? quadBatch;
+            private int quadBatchCapacity;
 
             public PathDrawNode(Path source)
                 : base(source)
@@ -58,7 +59,20 @@ namespace osu.Framework.Graphics.Lines
                 // Size must be divisible by 4 such that the amount of vertices is a multiple of the amount of vertices
                 // per primitive (quads in this case). Otherwise overflowing the batch will result in wrong
                 // grouping of vertices into primitives.
-                quadBatch ??= renderer.CreateQuadBatch<PathVertex>(9000, 10);
+                // xc-osu!: bucket PathVertex batch size by segment count on browser instead of allocating 9000 quads
+                // (864 KB x 3 triple-buffered draw nodes = 2.6 MB per slider/path) in WASM native memory and GPU VRAM.
+                int neededQuads = segments.Count <= 64 ? 64
+                    : segments.Count <= 256 ? 256
+                    : segments.Count <= 1024 ? 1024
+                    : 9000;
+
+                if (quadBatch == null || (RuntimeInfo.IsBrowser && quadBatchCapacity < neededQuads))
+                {
+                    quadBatch?.Dispose();
+                    int allocQuads = RuntimeInfo.IsBrowser ? neededQuads : 9000;
+                    quadBatch = renderer.CreateQuadBatch<PathVertex>(allocQuads, RuntimeInfo.IsBrowser ? 4 : 10);
+                    quadBatchCapacity = allocQuads;
+                }
 
                 renderer.PushLocalMatrix(DrawInfo.Matrix);
 
