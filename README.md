@@ -3,10 +3,10 @@ WebAssembly osu!lazer implementation
 
 **osu!lazer's original C# code (osu!standard, menus, skins, replays, multiplayer) running natively in the browser on WebAssembly.**
 
-Web port by **xc softworks** (kudasaixc) · https://osu.xcsoftworks.com
+Web port by **xc softworks** (kudasaixc) · https://nanbeige.xcsoftworks.com
 
 > xc-osu! is a fan-made, non-commercial web port. osu! and osu!lazer are by ppy Pty Ltd (MIT licence);
-> this project is not affiliated with or endorsed by ppy.
+> this project is not affiliated with or endorsed by ppy. (oh no it isn't at all)
 
 ## What's in here
 
@@ -36,7 +36,9 @@ The page must be served with `Cross-Origin-Opener-Policy: same-origin` and `Cros
 
 ## Licence
 
-MIT, see `LICENSE`. Upstream components keep their own licences (`osu/LICENCE`, `osu-framework/LICENCE`, `native/realm-dotnet/LICENSE`, …).
+Nanbeige! is MIT-licensed. Everyone is welcome to use, modify and build upon its source code, including those who previously dismissed it as "AI slop". Innovation doesn't need anyone's approval.
+
+Upstream components keep their own licences (`osu/LICENCE`, `osu-framework/LICENCE`, `native/realm-dotnet/LICENSE`, …).
 
 The game resources pulled in through `ppy.osu.Game.Resources` ([osu-resources](https://github.com/ppy/osu-resources), © ppy Pty Ltd) are
 under CC BY-NC 4.0, so any deployment must stay non-commercial. "osu!" and "ppy" are trademarks of ppy Pty Ltd and are not
