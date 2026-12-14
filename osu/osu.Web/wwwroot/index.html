@@ -74,9 +74,18 @@
     .ln-tab::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--l-accent); transform: scaleX(0); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
     .ln-tab:hover { color: var(--l-ink); }
     .ln-tab.on { color: var(--l-ink); } .ln-tab.on::after { transform: scaleX(1); }
-    #xc-launcher .ln-site { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; color: var(--l-ink-2); font-size: 15px; }
+    .ln-actions { margin-left: auto; flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; }
+    #xc-launcher .ln-site { flex: none; display: flex; align-items: center; gap: 6px; color: var(--l-ink-2); font-size: 15px; }
     #xc-launcher .ln-site:hover { color: var(--l-ink); text-decoration: none; }
-    .ln-site svg { width: 18px; height: 18px; }
+    .ln-site svg, .ln-logout svg { width: 17px; height: 17px; flex: none; }
+    .ln-account { display: flex; align-items: center; gap: 10px; padding-left: 14px; border-left: 1px solid var(--l-edge); min-width: 0; }
+    #xc-launcher .ln-user { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--l-ink); font-size: 14.5px; font-weight: 600; }
+    #xc-launcher .ln-user:hover { color: var(--l-accent); text-decoration: none; }
+    .ln-user span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ln-avatar { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; flex: none; background: var(--l-panel-2); border: 1px solid var(--l-edge-2); }
+    .ln-logout { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--l-edge-2); border-radius: 8px; background: transparent; color: var(--l-ink-2); font: 600 13.5px/1 var(--l-body); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+    .ln-logout:hover:not(:disabled) { color: var(--l-ink); border-color: var(--l-accent); background: hsl(var(--h) 14% 16%); }
+    .ln-logout:disabled { opacity: .5; cursor: progress; }
 
     .stage { position: relative; z-index: 2; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--l-edge-2) transparent; }
     .pane { padding: clamp(28px, 5vh, 56px) var(--gut) 56px; max-width: 1560px; }
@@ -421,13 +430,18 @@
 
     @media (max-width: 980px) { .ln-strip, .st-top, .sect-2, .st-overview-grid { grid-template-columns: 1fr; gap: 14px; } .ln-strip > section + section, .st-top > section + section { border-left: 0; border-top: 1px solid var(--l-edge); } .sect-2 > * + * { margin-top: 36px; } .ess { grid-template-columns: 1fr; } .ess .opt:nth-child(n+2) { border-top: 1px solid var(--l-edge); } .posts .post { grid-template-columns: 1fr; } .posts .post > .post-meta { grid-column: 1; grid-row: auto; flex-direction: row; padding: 0; } .posts .post > * { grid-column: 1; } }
     @media (min-width: 981px) and (max-width: 1280px) { .ess { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ess .opt:nth-child(3) { border-top: 1px solid var(--l-edge); } }
+    @media (max-width: 920px) { .ln-site span { display: none; } .ln-user span { max-width: 100px; } }
     @media (max-width: 640px) {
       #xc-launcher { font-size: 15px; }
       .ln-top { height: auto; flex-wrap: wrap; gap: 0 12px; padding-top: 10px; }
       .ln-brand b { display: none; }
       .ln-tabs { order: 3; width: 100%; height: 46px; margin: 0 -8px; }
       .ln-tab { padding: 0 10px; font-size: 15px; } .ln-tab::after { left: 10px; right: 10px; }
-      .ln-site span { display: none; }
+      .ln-actions { gap: 10px; }
+      .ln-account { gap: 8px; padding-left: 10px; }
+      .ln-avatar { width: 26px; height: 26px; border-radius: 7px; }
+      .ln-user span { max-width: 104px; font-size: 13.5px; }
+      .ln-logout { padding: 6px 9px; font-size: 13px; }
       #pane-play .hero { min-height: 260px; padding: 32px 0 24px; }
       #pane-play .title { font-size: clamp(40px, 13vw, 56px); }
             .ln-strip > section, .st-top > section { padding: 18px 16px; } .ln-specs { padding: 0 16px; }

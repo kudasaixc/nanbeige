@@ -173,8 +173,8 @@ function lastUpdateBusy() {
 export const isSoftwareRenderer = (gpu) => /Basic Render Driver|SwiftShader|llvmpipe|softpipe|Software Rasterizer|\bWARP\b/i.test(String(gpu || ''));
 
 export class Launcher {
-  constructor(root, t, { options, build, blocked, onLangChange }) {
-    this.root = root; this.t = t; this.o = options; this.build = build; this.blocked = blocked; this.onLangChange = onLangChange;
+  constructor(root, t, { options, build, blocked, account = null, onLangChange }) {
+    this.root = root; this.t = t; this.o = options; this.build = build; this.blocked = blocked; this.account = account; this.onLangChange = onLangChange;
     const qp = new URLSearchParams(location.search).get('tab') || location.hash.replace(/^#/, '');
     this.tab = this.tab || (['play', 'news', 'status', 'options'].includes(qp) ? qp : 'play');
     this.statusCtrl = new StatusController(root, this);
@@ -216,6 +216,23 @@ export class Launcher {
     finally { this.busy = false; }
   }
 
+  async logout() {
+    if (this.busy || this.launched) return;
+    this.busy = true;
+    const btn = this.root.querySelector('#ln-logout');
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch('/api/v2/oauth/tokens/current', { method: 'DELETE', credentials: 'same-origin' });
+      if (!r.ok && r.status !== 401 && r.status !== 204) throw new Error('HTTP ' + r.status);
+      try { localStorage.removeItem('xc.web.auth'); } catch { }
+      location.assign(this.account?.closed ? '/web/beta' : location.pathname);
+    } catch (e) {
+      console.warn('Logout failed', e);
+      this.busy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
   render() {
     const t = this.t;
     const nav = ['play', 'news', 'status', 'options'].map((k) => `
@@ -226,9 +243,19 @@ export class Launcher {
       <header class="ln-top">
         <span class="ln-brand"><span class="ln-logo" title="Nanbeige!">nb</span><b>Nanbeige!</b></span>
         <nav class="ln-tabs" role="tablist">${nav}</nav>
-        <a class="ln-site" id="ln-site" href="https://nanbeige.xcsoftworks.com/web/" target="_blank" rel="noopener" title="nanbeige.xcsoftworks.com/web">
-          <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="12" r="8"/><path d="M4 12h16 M12 4c2.6 2.4 2.6 13.6 0 16 M12 4c-2.6 2.4-2.6 13.6 0 16"/></svg>
-          <span>${t('nav.site')}</span></a>
+        <div class="ln-actions">
+          <a class="ln-site" id="ln-site" href="https://nanbeige.xcsoftworks.com/web/" target="_blank" rel="noopener" title="nanbeige.xcsoftworks.com/web">
+            <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="12" r="8"/><path d="M4 12h16 M12 4c2.6 2.4 2.6 13.6 0 16 M12 4c-2.6 2.4-2.6 13.6 0 16"/></svg>
+            <span>${t('nav.site')}</span></a>
+          ${this.account?.username ? `<span class="ln-account">
+            <a class="ln-user" id="ln-user" href="${this.account.id ? `/web/users/${this.account.id}` : '/web/'}" target="_blank" rel="noopener" title="${esc(this.account.username)}">
+              <img class="ln-avatar" src="${esc(this.account.avatar || '/api/xc/avatar/default')}" width="28" height="28" alt="">
+              <span>${esc(this.account.username)}</span></a>
+            <button type="button" class="ln-logout" id="ln-logout" title="${esc(t('nav.logout.title', this.account.username))}" aria-label="${esc(t('nav.logout.title', this.account.username))}">
+              <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>${t('nav.logout')}</span></button>
+          </span>` : ''}
+        </div>
       </header>
       <main class="stage">
         <section class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
@@ -302,6 +329,8 @@ export class Launcher {
       this.show(tabs[(i + (fwd ? 1 : 3)) % 4], true); e.preventDefault();
     };
     this.root.querySelector('#ln-play').onclick = () => this.launch();
+    const logoutBtn = this.root.querySelector('#ln-logout');
+    if (logoutBtn) logoutBtn.onclick = () => this.logout();
     this.root.querySelector('#ln-setup').onclick = () => this.setup();
     this.root.querySelector('#ln-reset').onclick = () => { const keep = { lang: this.o.lang }; this.o = { ...defaults(), ...keep }; clearRemoteTelemetryOutbox(); this.changed(true); this.statusCtrl?.renderPrivacy(); };
     this.root.querySelector('#ln-wipe-engine').onclick = () => this.wipeEngineData();

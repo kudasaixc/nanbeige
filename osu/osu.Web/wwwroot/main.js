@@ -42,21 +42,43 @@ const cdnBase = '';
 let options = loadOptions();
 let t = makeT(options.lang);
 const blocked = !crossOriginIsolated;
-// This only identifies whose local setup to show. The server already checked access.
-async function firstVisit() {
-  if (blocked) return null;
+function avatarSrc(user) {
+  const path = '/api/xc/avatar/' + (Number.isSafeInteger(user?.id) && user.id > 0 ? user.id : 'default');
+  try {
+    const parsed = new URL(user?.avatar_url, location.origin);
+    return path + (parsed.pathname === path ? parsed.search : '');
+  } catch { return path; }
+}
+// Identifies the signed-in session (for top bar account info, logout and first-visit setup). The server already checked access.
+async function loadSession() {
+  if (blocked) return { account: null, firstPlayer: null };
   try {
     const r = await fetch('/api/xc/beta/status', { cache: 'no-store', signal: AbortSignal.timeout(2400) });
-    if (!r.ok) return null;
-    const { active, username } = await r.json();
-    if (!active || !username) return null;
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username.toLowerCase()));
-    const key = 'xc.setup.v1.' + Array.from(new Uint8Array(digest, 0, 12), b => b.toString(16).padStart(2, '0')).join('');
-    try { if (localStorage.getItem(key)) return null; } catch { }
-    return { key, username };
-  } catch { return null; }
+    if (!r.ok) return { account: null, firstPlayer: null };
+    const { enabled, closed, active, username: betaUser } = await r.json();
+    let hasWebAuth = false;
+    try { hasWebAuth = !!JSON.parse(localStorage.getItem('xc.web.auth') || 'null')?.session; } catch { }
+    let me = null;
+    if (betaUser || (enabled === false && hasWebAuth)) {
+      try {
+        const mr = await fetch('/api/v2/me', { cache: 'no-store', signal: AbortSignal.timeout(2400) });
+        if (mr.ok) me = await mr.json();
+      } catch { }
+    }
+    const username = me?.username || betaUser || null;
+    const account = username ? { id: Number.isSafeInteger(me?.id) ? me.id : null, username, avatar: avatarSrc(me), closed: !!closed } : null;
+    let firstPlayer = null;
+    if (active && username) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username.toLowerCase()));
+      const key = 'xc.setup.v1.' + Array.from(new Uint8Array(digest, 0, 12), b => b.toString(16).padStart(2, '0')).join('');
+      let seen = false;
+      try { seen = !!localStorage.getItem(key); } catch { }
+      if (!seen) firstPlayer = { key, username };
+    }
+    return { account, firstPlayer };
+  } catch { return { account: null, firstPlayer: null }; }
 }
-const firstVisitPending = firstVisit();
+const sessionPending = loadSession();
 
 // ---------------------------------------------------------------- background download
 const dl = { loaded: 0, total: 0, bytes: 0, network: 0, speed: 0, done: false, error: null };
@@ -177,14 +199,17 @@ downloaded.catch(() => { });
 // ---------------------------------------------------------------- launcher
 const auto = !blocked && ((options.autoLaunch && !query.has('launcher')) || query.has('launch') || query.has('play'));
 let launcher = null;
+let account = null;
 function openLauncher() {
   launcher = new Launcher($('xc-launcher'), t, {
-    options, build, blocked,
+    options, build, blocked, account,
     onLangChange: (lang) => { options = { ...launcher.o, lang }; t = makeT(lang); openLauncher(); launcher.download(dl); },
   });
   return launcher;
 }
-const firstPlayer = await firstVisitPending;
+const session = await sessionPending;
+account = session.account;
+const firstPlayer = session.firstPlayer;
 if (!auto || firstPlayer) {
   openLauncher();
   const update = (s) => launcher?.download(s);
