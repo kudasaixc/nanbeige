@@ -8,7 +8,7 @@
 //
 // usage: node --experimental-websocket tools/perfbench.mjs <base url> [--runs 3] [--bench full|short] [--env "K=V;K=V"]
 //          [--opts '{"nursery":4}'] [--label name] [--out file.json] [--timeout 600] [--profile play-default --symbols f]
-//          [--capture regex]
+//          [--capture regex] [--same-origin]
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const profilePhase = arg('profile', null), symbolsFile = arg('symbols', null);
 const capture = arg('capture', null) ? new RegExp(arg('capture', null)) : null;
 const logFile = arg('log', null); // every console line of the last run
 const aotProfileOut = arg('aotprofile', null); // ?aotprofile: save the Mono AOT profile the build sends (XcAotProfile.cs)
-const chrome = process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
+const chrome = process.env.CHROMIUM_PATH ?? chromium.executablePath();
 
 // ---------------------------------------------------------------- process memory (PSS, shared pages split fairly)
 function pss(tag) {
@@ -124,6 +124,11 @@ async function run(n) {
   let t0 = Date.now(), done = false;
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    if (argv.includes('--same-origin')) {
+      const origin = new URL(base).origin;
+      await ctx.route(/^https?:\/\//, route =>
+        new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    }
     await ctx.addInitScript((o) => { try { localStorage.setItem('xc.launcher.v1', JSON.stringify(o)); } catch { } },
       { autoLaunch: true, startGate: false, fullscreen: false, telemetry: true, telemetryConsentExplicit: true, rev: 4, ...opts });
     await ctx.route('**/api/xc/tm/session', (route) => route.fulfill({ contentType: 'application/json', body: '{}' }));
@@ -137,6 +142,9 @@ async function run(n) {
     page.on('console', (m) => {
       const t = m.text();
       if (logFile && all.length < 200000) all.push(((Date.now() - t0) / 1000).toFixed(2) + ' ' + t);
+      // Mono can abort a worker before a page error or a bench marker reaches Chromium.
+      if (/MONO interpreter: NIY encountered|\[MONO\] \* Assertion:|MONO_WASM: forcing abort/.test(t))
+        errors.push('Fatal runtime error ' + t.slice(0, 400));
       if (t.startsWith('[aotprof] ')) {
         const m = /^\[aotprof\] (\d+)\/(\d+) (.*)$/.exec(t);
         if (m) aotChunks[+m[1]] = m[3];
@@ -193,12 +201,26 @@ function summarise(res) {
     const sp = spikes.filter(s => s.at >= a && s.at < b);
     const dur = sum(ws, w => w.dur) || 1;
     const th = (name, f) => sum(ws, w => f(w.th?.[name] || {}));
+    // Older builds only expose "pres" (successful callbacks). A WebGL submission
+    // is not confirmation from the compositor that a frame reached the screen.
+    const measured = key => ws.length > 0 && ws.every(w => Number.isFinite(w.th?.draw?.[key]));
+    const rate = key => measured(key) ? r(th('draw', t => t[key]) * 1000 / dur) : null;
+    const costs = {};
+    for (const name of ['layout', 'decode', 'uploadQueue', 'textureUpload', 'gpu']) {
+      if (!measured(name + 'N') || !measured(name + 'Ms')) continue;
+      const samples = th('draw', t => t[name + 'N']);
+      const total = th('draw', t => t[name + 'Ms']);
+      costs[name] = { samples, meanMs: samples ? r(total / samples, 4) : null };
+    }
     const gcSp = sp.filter(s => s.gp > 0);
     const minor = gcSp.filter(s => !s.g1).map(s => s.gp).sort((x, y) => x - y), major = gcSp.filter(s => s.g1).map(s => s.gp).sort((x, y) => x - y);
     const pct = (arr, p) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] : null;
     const memIn = res.mem.filter(m => m.at >= a && m.at < b);
     phases.push({
       phase: marks[i].phase, seconds: r((b - a) / 1000), windows: ws.length,
+      framesHz: { callbacks: rate('n'), empty: rate('empty'), successful: rate('pres'), produced: rate('produced'),
+        consumed: rate('consumed'), submitted: rate('submitted'), presented: null },
+      costs,
       update: { hz: r(th('update', t => t.n) / dur * 1000), msPerFrame: r(th('update', t => t.ws) / (th('update', t => t.n) || 1), 2), busyPct: r(th('update', t => t.ws) / dur * 100), maxMs: r(max(ws, w => w.th?.update?.wm)), allocMBs: r(th('update', t => t.am) / dur * 1000, 2) },
       draw: { msPerFrame: r(th('draw', t => t.ws) / (th('draw', t => t.n) || 1), 2), late: th('draw', t => t.late), allocMBs: r(th('draw', t => t.am) / dur * 1000, 2) },
       audio: { busyPct: r(th('audio', t => t.ws) / dur * 100), hz: r(th('audio', t => t.n) / dur * 1000), allocMBs: r(th('audio', t => t.am) / dur * 1000, 2) },

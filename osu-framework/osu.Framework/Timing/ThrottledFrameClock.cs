@@ -7,6 +7,7 @@ using System.Threading;
 using osu.Framework.Platform;
 using osu.Framework.Platform.Linux.Native;
 using osu.Framework.Platform.Windows.Native;
+using osu.Framework.Platform.Web;
 
 namespace osu.Framework.Timing
 {
@@ -59,11 +60,50 @@ namespace osu.Framework.Timing
 
         private double accumulatedSleepError;
 
+        internal volatile string? WebPlayPacing;
+        internal volatile uint PacedUpdates;
+
+        // On lower refresh displays Update normally runs faster than rAF. Never
+        // steer those clocks or a background tab towards a stale Draw timestamp.
+        internal static bool MatchHighRefresh(double period, double rafPeriod, double sinceRaf)
+            => period is > 0 and < 5 && sinceRaf >= 0 && sinceRaf < period &&
+               Math.Abs(rafPeriod - period) <= period * 0.02;
+
+        // Only steer a 1:1 clock. Ignore stale rAF timestamps, rate changes and
+        // missed deadlines. Cap the correction so a single late rAF cannot stall Update.
+        internal static double PhaseCorrection(double period, double rafPeriod, double sinceRaf, double planned)
+        {
+            if (planned <= 0 || sinceRaf < 0 || sinceRaf >= period || Math.Abs(rafPeriod - period) > period * 0.02)
+                return 0;
+
+            // Start slightly before the next refresh to leave headroom for Update jitter.
+            double ahead = sinceRaf + planned + 0.15 * period;
+            return Math.Clamp(Math.Round(ahead / period) * period - ahead, -Math.Min(planned, period / 10), period / 10);
+        }
+
         private void throttle()
         {
-            double excessFrameTime = 1000d / MaximumUpdateHz - ElapsedFrameTime;
+            double period = 1000d / MaximumUpdateHz;
+            double excessFrameTime = period - ElapsedFrameTime;
 
-            TimeSlept = sleepAndUpdateCurrent(Math.Max(0, excessFrameTime + accumulatedSleepError));
+            double planned = Math.Max(0, excessFrameTime + accumulatedSleepError);
+            string? mode = WebPlayPacing;
+            bool precise = OperatingSystem.IsBrowser() && mode is ("fractional" or "phase");
+            if (OperatingSystem.IsBrowser() && planned > 0 && (mode == "phase" || (mode == "auto" && period < 5)))
+            {
+                double rafPeriod = WebDrawWorker.EstimatedRafPeriodMs;
+                double sinceRaf = Stopwatch.GetElapsedTime(WebDrawWorker.LastRafTimestamp).TotalMilliseconds;
+                if (mode == "phase" || MatchHighRefresh(period, rafPeriod, sinceRaf))
+                {
+                    precise = true;
+                    double correction = PhaseCorrection(period, rafPeriod, sinceRaf, planned);
+                    planned += correction;
+                    excessFrameTime += correction;
+                    PacedUpdates++;
+                }
+            }
+
+            TimeSlept = sleepAndUpdateCurrent(planned, precise);
 
             accumulatedSleepError += excessFrameTime - TimeSlept;
 
@@ -71,7 +111,7 @@ namespace osu.Framework.Timing
             accumulatedSleepError = Math.Max(-1000 / 30.0, accumulatedSleepError);
         }
 
-        private double sleepAndUpdateCurrent(double milliseconds)
+        private double sleepAndUpdateCurrent(double milliseconds, bool precise)
         {
             // By returning here, in cases where the game is not keeping up, we don't yield.
             // Not 100% sure if we want to do this, but let's give it a try.
@@ -80,10 +120,14 @@ namespace osu.Framework.Timing
 
             double before = CurrentTime;
 
-            TimeSpan timeSpan = TimeSpan.FromMilliseconds(milliseconds);
-
-            if (nativeSleep?.Sleep(timeSpan) != true)
-                Thread.Sleep(timeSpan);
+            if (precise)
+                WebNative.xc_update_sleep(milliseconds);
+            else
+            {
+                TimeSpan timeSpan = TimeSpan.FromMilliseconds(milliseconds);
+                if (nativeSleep?.Sleep(timeSpan) != true)
+                    Thread.Sleep(timeSpan);
+            }
 
             return (CurrentTime = SourceTime) - before;
         }

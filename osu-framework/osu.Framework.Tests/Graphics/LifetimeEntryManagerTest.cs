@@ -22,6 +22,32 @@ namespace osu.Framework.Tests.Graphics
             manager = new TestLifetimeEntryManager();
         }
 
+        [TestCase(63)]
+        [TestCase(64)]
+        [TestCase(1312)]
+        public void TestInitialFutureBatch(int count)
+        {
+            var order = new List<LifetimeEntry>();
+            manager.EntryBecameAlive += order.Add;
+            for (int i = 0; i < count; ++i)
+                manager.AddEntry(new LifetimeEntry { LifetimeStart = i % 4, LifetimeEnd = 10 });
+
+            checkCountAliveAt(-1, 0);
+            Assert.That(manager.Crossings, Is.Empty);
+            checkCountAliveAt(0, (count + 3) / 4);
+            Assert.That(order, Is.EqualTo(manager.Entries.Where(e => e.LifetimeStart == 0)));
+
+            manager.Entries[1].LifetimeStart = 0;
+            checkCountAliveAt(0, (count + 3) / 4 + 1);
+            manager.RemoveEntry(manager.Entries[3]);
+            checkCountAliveAt(9, count - 1);
+            checkCountAliveAt(10, 0);
+            checkCountAliveAt(-1, 0);
+            checkCountAliveAt(8, count - 1);
+            manager.ClearEntries();
+            checkCountAliveAt(8, 0);
+        }
+
         [Test]
         public void TestBasic()
         {

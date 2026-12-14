@@ -2,7 +2,7 @@
 //
 // Measures every frame of every game thread and reports, through "[tm] {json}" console lines that the page intercepts
 // (js/xc-telemetry.js, never shown in the console):
-//   - a window every 10 s (aggregates): per-thread frame interval / work histograms, presented vs. repeated frames, GC, heap;
+//   - a window every 10 s (aggregates): per-thread frame interval / work histograms, produced, consumed and submitted frames, GC, heap;
 //   - every stutter individually ("spike", sent every 2 s), with what the game was doing: screen, open overlay, GC in that frame,
 //     texture uploads, time since the last screen change;
 //   - events: screen changes, overlays opening / closing.
@@ -42,12 +42,14 @@ namespace osu.Web
             public double IntervalSum, IntervalMax, WorkSum, WorkMax;
             public int[] IntervalHist = new int[edges.Length + 1];
             public int[] WorkHist = new int[edges.Length + 1];
+            public FrameTimes? Intervals, Work, Submissions, ReadyAge;
+            public long LastSubmission;
 
             // managed bytes allocated by the measured thread (GC.GetAllocatedBytesForCurrentThread deltas)
             public long AllocSum, AllocMax;
 
             // draw only
-            public int Presented, Empty, Late, EmptyRunMax, Resumes;
+            public int Submitted, Empty, Late, EmptyRunMax, Resumes;
             public long TextureUploads;
 
             // owned by the measured thread
@@ -124,6 +126,12 @@ namespace osu.Web
             Enabled = true;
             screenChangedAt = now();
 
+            draw.Intervals = new FrameTimes();
+            draw.Work = new FrameTimes();
+            draw.Submissions = new FrameTimes();
+            draw.ReadyAge = new FrameTimes();
+            update.Intervals = new FrameTimes();
+            update.Work = new FrameTimes();
             WebDrawWorker.FrameObserver = onDrawFrame;
             GameThread.FrameObserver = onThreadFrame;
 
@@ -218,11 +226,11 @@ namespace osu.Web
 
         private static double phaseMs(long? stamp) => stamp is > 0 ? stamp.Value * 1000.0 / System.Diagnostics.Stopwatch.Frequency : double.NaN;
 
-        private static void recordFlight(double interval, double work, double pause, int g0, int g1, int tex, int queue, bool presented)
+        private static void recordFlight(double interval, double work, double pause, int g0, int g1, int tex, int queue, bool submitted)
         {
             var f = new FlightFrame { At = unixMs(), Interval = interval, Work = work, Pause = pause,
-                Gc0 = g0, Gc1 = g1, Tex = tex, Queue = queue, Ready = presented ? phaseMs(host?.DrawReadyTimestamp) : double.NaN,
-                Start = presented ? phaseMs(host?.DrawStartTimestamp) : double.NaN, Submitted = presented ? phaseMs(host?.DrawSubmittedTimestamp) : double.NaN };
+                Gc0 = g0, Gc1 = g1, Tex = tex, Queue = queue, Ready = submitted ? phaseMs(host?.DrawReadyTimestamp) : double.NaN,
+                Start = submitted ? phaseMs(host?.DrawStartTimestamp) : double.NaN, Submitted = submitted ? phaseMs(host?.DrawSubmittedTimestamp) : double.NaN };
             lock (flightLock)
             {
                 f.UpdateWork = latestUpdateWork;
@@ -333,7 +341,7 @@ namespace osu.Web
             }
         }
 
-        private static void onDrawFrame(double interval, double work, bool presented)
+        private static void onDrawFrame(double interval, double work, bool submitted)
         {
             var c = draw;
             gcSince(c, out int gc0, out int gc1, out double gcPause);
@@ -349,14 +357,15 @@ namespace osu.Web
                     texQueue = GlobalStatistics.Get<int>(group, "Texture upload queue length");
                 }
 
-                tex = texUploads?.Value ?? 0;
+                // Empty rAF callbacks do not run BeginFrame and still see the previous upload count.
+                tex = submitted ? texUploads?.Value ?? 0 : 0;
                 queued = texQueue?.Value ?? 0;
             }
             catch
             {
             }
 
-            recordFlight(interval, work, gcPause, gc0, gc1, tex, queued, presented);
+            recordFlight(interval, work, gcPause, gc0, gc1, tex, queued, submitted);
             double p = period;
             // returning from a hidden tab / suspended page: not a stutter
             bool resume = interval > 1000;
@@ -376,13 +385,16 @@ namespace osu.Web
                 c.WorkSum += work;
                 if (work > c.WorkMax) c.WorkMax = work;
                 c.WorkHist[bucket(work)]++;
+                c.Work!.Add(work);
                 c.TextureUploads += tex;
                 c.AllocSum += drawAlloc;
                 if (drawAlloc > c.AllocMax) c.AllocMax = drawAlloc;
 
+                if (resume || interval <= 0) c.LastSubmission = 0;
                 if (resume) c.Resumes++;
                 else if (interval > 0)
                 {
+                    c.Intervals!.Add(interval);
                     c.IntervalSum += interval;
                     if (interval > c.IntervalMax) c.IntervalMax = interval;
                     c.IntervalHist[bucket(interval)]++;
@@ -390,9 +402,20 @@ namespace osu.Web
                     if (periodCount < periodSamples.Length) periodSamples[periodCount++] = interval;
                 }
 
-                if (presented)
+                if (submitted)
                 {
-                    c.Presented++;
+                    // Measure successive Swap returns, including intervening empty
+                    // callbacks. This is not a compositor presentation timestamp.
+                    if (host != null && host.DrawSubmittedTimestamp > 0)
+                    {
+                        long stamp = host.DrawSubmittedTimestamp;
+                        if (c.LastSubmission > 0 && stamp > c.LastSubmission)
+                            c.Submissions!.Add(System.Diagnostics.Stopwatch.GetElapsedTime(c.LastSubmission, stamp).TotalMilliseconds);
+                        c.LastSubmission = stamp;
+                        if (host.DrawReadyTimestamp > 0 && host.DrawStartTimestamp >= host.DrawReadyTimestamp)
+                            c.ReadyAge!.Add(System.Diagnostics.Stopwatch.GetElapsedTime(host.DrawReadyTimestamp, host.DrawStartTimestamp).TotalMilliseconds);
+                    }
+                    c.Submitted++;
                     endedRun = c.EmptyRun;
                     c.EmptyRun = 0;
                 }
@@ -462,11 +485,13 @@ namespace osu.Web
                 c.WorkSum += work;
                 if (work > c.WorkMax) c.WorkMax = work;
                 c.WorkHist[bucket(work)]++;
+                c.Work?.Add(work);
                 c.AllocSum += alloc;
                 if (alloc > c.AllocMax) c.AllocMax = alloc;
 
                 if (interval > 0 && interval < 1000)
                 {
+                    c.Intervals?.Add(interval);
                     c.IntervalSum += interval;
                     if (interval > c.IntervalMax) c.IntervalMax = interval;
                     c.IntervalHist[bucket(interval)]++;
@@ -681,13 +706,20 @@ namespace osu.Web
             emit(j);
         }
 
+        private static uint lastProduced, lastConsumed, lastSubmitted, lastPaced;
+
         private static string channel(Channel c, bool isDraw)
         {
             var j = new Json();
             int[] ih, wh;
+            FrameTimes.Snapshot intervals, work, submissions, age;
 
             lock (c.Lock)
             {
+                intervals = c.Intervals?.Capture() ?? default;
+                work = c.Work?.Capture() ?? default;
+                submissions = c.Submissions?.Capture() ?? default;
+                age = c.ReadyAge?.Capture() ?? default;
                 j.Num("n", c.Frames).Num("is", Math.Round(c.IntervalSum, 1)).Num("im", Math.Round(c.IntervalMax, 2))
                  .Num("ws", Math.Round(c.WorkSum, 1)).Num("wm", Math.Round(c.WorkMax, 2))
                  .Num("am", Math.Round(c.AllocSum / 1048576.0, 2)).Num("ak", Math.Round(c.AllocMax / 1024.0));
@@ -695,7 +727,35 @@ namespace osu.Web
 
                 if (isDraw)
                 {
-                    j.Num("pres", c.Presented).Num("empty", c.Empty).Num("late", c.Late).Num("erun", c.EmptyRunMax).Num("tex", c.TextureUploads);
+                    if (WebFrameCosts.Enabled)
+                    {
+                        addCost("layout", WebFrameCosts.Layout);
+                        addCost("decode", WebFrameCosts.Decode);
+                        addCost("uploadQueue", WebFrameCosts.UploadQueue);
+                        addCost("textureUpload", WebFrameCosts.TextureUpload);
+                        addCost("gpu", WebFrameCosts.Gpu);
+                    }
+
+                    void addCost(string name, WebFrameCosts.Timer timer)
+                    {
+                        double ms = timer.TakeMilliseconds(out int samples);
+                        j.Num(name + "Ms", Math.Round(ms, 3)).Num(name + "N", samples);
+                    }
+
+                    // "pres" is the legacy successful Draw callback count. WebGL does not
+                    // tell us whether the compositor actually displayed that submission.
+                    if (host != null)
+                    {
+                        uint produced = host.FramesProduced, consumed = host.FramesConsumed, submitted = host.FramesSubmitted;
+                        j.Num("produced", unchecked(produced - lastProduced))
+                         .Num("consumed", unchecked(consumed - lastConsumed))
+                         .Num("submitted", unchecked(submitted - lastSubmitted));
+                        lastProduced = produced;
+                        lastConsumed = consumed;
+                        lastSubmitted = submitted;
+                    }
+
+                    j.Num("pres", c.Submitted).Num("empty", c.Empty).Num("late", c.Late).Num("erun", c.EmptyRunMax).Num("tex", c.TextureUploads);
                     if (c.Resumes > 0) j.Num("resume", c.Resumes);
 
                     if (periodCount >= 16)
@@ -706,7 +766,7 @@ namespace osu.Web
                     }
 
                     periodCount = 0;
-                    c.Presented = c.Empty = c.Late = c.EmptyRunMax = c.Resumes = 0;
+                    c.Submitted = c.Empty = c.Late = c.EmptyRunMax = c.Resumes = 0;
                     c.TextureUploads = 0;
                 }
 
@@ -718,8 +778,28 @@ namespace osu.Web
                 c.IntervalSum = c.IntervalMax = c.WorkSum = c.WorkMax = 0;
             }
 
+            if (c == update && host is WebGameHost web)
+            {
+                uint paced = web.PacedUpdates;
+                j.Str("pacing", web.PlayPacing).Num("paced", unchecked(paced - lastPaced))
+                 .Num("targetHz", web.UpdateThread?.ActiveHz ?? 0);
+                lastPaced = paced;
+            }
+
+            addTimes("interval", intervals);
+            addTimes("work", work);
+            addTimes("submit", submissions);
+            addTimes("readyAge", age);
             j.Raw("ih", hist(ih)).Raw("wh", hist(wh));
             return "\"" + c.Name + "\":" + j;
+
+            void addTimes(string key, FrameTimes.Snapshot samples)
+            {
+                if (samples.Count == 0) return;
+                j.Num(key + "N", samples.Count);
+                if (samples.TryGetPercentiles(out double p95, out double p99))
+                    j.Num(key + "P95", p95).Num(key + "P99", p99);
+            }
         }
 
         /// <summary>Bucket counts with the trailing zeros dropped.</summary>

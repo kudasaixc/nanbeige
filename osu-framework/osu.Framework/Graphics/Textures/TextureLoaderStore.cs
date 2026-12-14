@@ -9,6 +9,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.IO.Stores;
+using osu.Framework.Platform.Web;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
@@ -41,7 +42,15 @@ namespace osu.Framework.Graphics.Textures
                     {
                         // xc-osu!: on browser, keep decoded pixels in native Stbi memory (zero managed Image<Rgba32> / LOS copies).
                         if (OperatingSystem.IsBrowser() && GetType() == typeof(TextureLoaderStore))
-                            return new TextureUpload(stream);
+                        {
+                            if (!WebFrameCosts.Enabled)
+                                return new TextureUpload(stream);
+
+                            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                            var texture = new TextureUpload(stream);
+                            WebFrameCosts.Decode.Record(System.Diagnostics.Stopwatch.GetTimestamp() - start);
+                            return texture;
+                        }
 
                         return new TextureUpload(ImageFromStream<Rgba32>(stream));
                     }

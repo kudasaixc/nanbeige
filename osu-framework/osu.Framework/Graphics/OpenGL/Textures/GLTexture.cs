@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Framework.Platform.Web;
 using osuTK.Graphics;
 using osuTK.Graphics.ES30;
 using GL = osu.Framework.Platform.Web.WebGL;
@@ -270,8 +271,14 @@ namespace osu.Framework.Graphics.OpenGL.Textures
             // We should never run raw OGL calls on another thread than the main thread due to race conditions.
             ThreadSafety.EnsureDrawThread();
 
+            // BindTexture can bypass the upload queue. Time actual uploads on both paths,
+            // including mipmap generation, without reading the clock on an empty bind.
+            long start = 0;
             while (tryGetNextUpload(out ITextureUpload upload))
             {
+                if (WebFrameCosts.Enabled && uploadedRegions.Count == 0)
+                    start = System.Diagnostics.Stopwatch.GetTimestamp();
+
                 using (upload)
                 {
                     fixed (Rgba32* ptr = upload.Data)
@@ -423,6 +430,9 @@ namespace osu.Framework.Graphics.OpenGL.Textures
             }
 
             #endregion
+
+            if (start != 0)
+                WebFrameCosts.TextureUpload.Record(System.Diagnostics.Stopwatch.GetTimestamp() - start);
 
             return uploadedRegions.Count != 0;
         }

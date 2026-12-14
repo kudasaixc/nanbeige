@@ -108,7 +108,7 @@ namespace osu.Framework.Graphics.Transforms
             {
                 foreach (var t in targetGroupingTrackers)
                 {
-                    if (t.TargetMembers.Contains(targetMember))
+                    if (t.TracksMember(targetMember))
                         return t;
                 }
             }

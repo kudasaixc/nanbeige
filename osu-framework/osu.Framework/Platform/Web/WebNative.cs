@@ -23,6 +23,7 @@ namespace osu.Framework.Platform.Web
         [DllImport(lib)] internal static extern int xc_gl_attach();
         [DllImport(lib)] internal static extern void xc_canvas_resize(int w, int h);
         [DllImport(lib)] internal static extern void xc_attach_shared(IntPtr shared, int size);
+        [DllImport(lib)] internal static extern void xc_update_sleep(double milliseconds);
         [DllImport(lib)] internal static extern unsafe void xc_input_wait(int* writeIdxPtr, int expected, int timeoutMs);
         [DllImport(lib, CharSet = CharSet.Ansi)] private static extern void xc_ui_call(int op, int a, int b, IntPtr str);
 

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nanbeige transform benchmark</title>
+<body>
+<script type="module">
+import { dotnet } from './_framework/dotnet.js';
+try {
+    const runtime = await dotnet.withDiagnosticTracing(false).create();
+    document.body.dataset.exit = await runtime.runMain(runtime.getConfig().mainAssemblyName, []);
+} catch (error) {
+    document.body.dataset.exit = 1;
+    throw error;
+}
+</script>

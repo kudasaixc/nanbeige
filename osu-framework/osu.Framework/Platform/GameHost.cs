@@ -573,7 +573,11 @@ namespace osu.Framework.Platform
                     if (observe) buffer.ReadyTimestamp = Stopwatch.GetTimestamp();
                 }
 
-                if (observe) LastUpdateDrawNodesMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                if (observe)
+                {
+                    framesProduced++;
+                    LastUpdateDrawNodesMs = Stopwatch.GetElapsedTime(phaseStart).TotalMilliseconds;
+                }
             }
             else if (observe)
                 LastUpdateDrawNodesMs = 0;
@@ -592,7 +596,7 @@ namespace osu.Framework.Platform
                 {
                     long n = Math.Max(1, apUpdFrames);
                     double tot = (apUpdTreeB + apUpdMaskB + apUpdDnB + apUpdOtherB) / 1024.0 / n;
-                    Console.WriteLine($"[alloc-probe] UPD n={apUpdFrames} avg={tot:0.2f}KB/f (tree={apUpdTreeB / 1024.0 / n:0.2f} mask={apUpdMaskB / 1024.0 / n:0.2f} dn={apUpdDnB / 1024.0 / n:0.2f} other={apUpdOtherB / 1024.0 / n:0.2f})");
+                    Console.WriteLine($"[alloc-probe] UPD n={apUpdFrames} avg={tot:0.00}KB/f (tree={apUpdTreeB / 1024.0 / n:0.00} mask={apUpdMaskB / 1024.0 / n:0.00} dn={apUpdDnB / 1024.0 / n:0.00} other={apUpdOtherB / 1024.0 / n:0.00})");
                     apDumpTypes("UPD");
                     apUpdFrames = apUpdTreeB = apUpdMaskB = apUpdDnB = apUpdOtherB = 0;
                     apUpdNextPrint = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 2;
@@ -601,13 +605,19 @@ namespace osu.Framework.Platform
             }
         }
 
+        // Each counter has one writer. Sample deltas on the telemetry thread, allowing for wrap.
+        private volatile uint framesProduced, framesConsumed, framesSubmitted;
+        public uint FramesProduced => framesProduced;
+        public uint FramesConsumed => framesConsumed;
+        public uint FramesSubmitted => framesSubmitted;
+
         public long DrawReadyTimestamp { get; private set; }
         public long DrawStartTimestamp { get; private set; }
         public long DrawSubmittedTimestamp { get; private set; }
 
         private bool didRenderFrame;
 
-        /// <summary>Whether the last <see cref="DrawFrame"/> call presented a new frame.</summary>
+        /// <summary>Whether the last <see cref="DrawFrame"/> call submitted a new frame.</summary>
         protected bool DidRenderFrame => didRenderFrame;
 
         /// <summary>
@@ -656,11 +666,13 @@ namespace osu.Framework.Platform
             bool observeDraw = GameThread.FrameObserver != null;
             if (observeDraw)
             {
+                framesConsumed++;
                 DrawReadyTimestamp = buffer.ReadyTimestamp;
                 DrawStartTimestamp = Stopwatch.GetTimestamp();
             }
             Debug.Assert(buffer.Object != null);
 
+            bool gpuSample = Web.WebFrameCosts.BeginSample();
             try
             {
                 long dp0 = alloc_probe ? GC.GetAllocatedBytesForCurrentThread() : 0;
@@ -701,6 +713,12 @@ namespace osu.Framework.Platform
                 using (drawMonitor.BeginCollecting(PerformanceCollectionType.SwapBuffer))
                     Swap();
 
+                if (observeDraw)
+                {
+                    DrawSubmittedTimestamp = Stopwatch.GetTimestamp();
+                    framesSubmitted++;
+                }
+
                 if (alloc_probe)
                 {
                     long dp3 = GC.GetAllocatedBytesForCurrentThread();
@@ -713,19 +731,19 @@ namespace osu.Framework.Platform
                     {
                         long n = Math.Max(1, apDrwFrames);
                         double tot = (apDrwBeginB + apDrwDrawB + apDrwFinishB) / 1024.0 / n;
-                        Console.WriteLine($"[alloc-probe] DRW n={apDrwFrames} avg={tot:0.2f}KB/f (begin={apDrwBeginB / 1024.0 / n:0.2f} draw={apDrwDrawB / 1024.0 / n:0.2f} finish={apDrwFinishB / 1024.0 / n:0.2f})");
+                        Console.WriteLine($"[alloc-probe] DRW n={apDrwFrames} avg={tot:0.00}KB/f (begin={apDrwBeginB / 1024.0 / n:0.00} draw={apDrwDrawB / 1024.0 / n:0.00} finish={apDrwFinishB / 1024.0 / n:0.00})");
                         apDrwFrames = apDrwBeginB = apDrwDrawB = apDrwFinishB = 0;
                         apDrwNextPrint = nowTicks + Stopwatch.Frequency * 2;
                     }
                 }
 
-                if (observeDraw) DrawSubmittedTimestamp = Stopwatch.GetTimestamp();
                 Window.OnDraw();
                 didRenderFrame = true;
             }
             finally
             {
                 buffer.Dispose();
+                if (gpuSample) Web.WebFrameCosts.EndSample();
             }
         }
 

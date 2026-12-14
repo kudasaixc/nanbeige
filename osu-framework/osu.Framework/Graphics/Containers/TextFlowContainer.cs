@@ -463,7 +463,7 @@ namespace osu.Framework.Graphics.Containers
                     max.Y = AutoSizeAxes.HasFlagFast(Axes.Y) ? float.PositiveInfinity : s.Y;
                 }
 
-                var children = FlowingChildren.ToArray();
+                var children = LayoutChildren;
                 if (children.Length == 0)
                     yield break;
 

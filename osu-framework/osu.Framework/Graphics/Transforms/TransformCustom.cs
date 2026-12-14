@@ -67,18 +67,27 @@ namespace osu.Framework.Graphics.Transforms
             return setterMethod.CreateDelegate<WriteFunc>();
         }
 
-        private static ReadFunc createPropertyGetter(MethodInfo getter)
+        private static Accessor createPropertyAccessor(MethodInfo getter, MethodInfo setter)
         {
-            if (!RuntimeFeature.IsDynamicCodeCompiled) return transformable => (TValue)getter.Invoke(transformable, Array.Empty<object>());
-
-            return getter.CreateDelegate<ReadFunc>();
-        }
-
-        private static WriteFunc createPropertySetter(MethodInfo setter)
-        {
-            if (!RuntimeFeature.IsDynamicCodeCompiled) return (transformable, value) => setter.Invoke(transformable, new object[] { value });
-
-            return setter.CreateDelegate<WriteFunc>();
+            // Binding existing methods does not require emitting IL. On WebAssembly
+            // this avoids boxing and an argument array on each animation update.
+            try
+            {
+                return new Accessor
+                {
+                    Read = getter.CreateDelegate<ReadFunc>(),
+                    Write = setter.CreateDelegate<WriteFunc>(),
+                };
+            }
+            catch (Exception e) when (!RuntimeFeature.IsDynamicCodeCompiled && e is NotSupportedException or ArgumentException or MemberAccessException)
+            {
+                // Some AOT runtimes cannot bind every open instance delegate.
+                return new Accessor
+                {
+                    Read = transformable => (TValue)getter.Invoke(transformable, Array.Empty<object>()),
+                    Write = (transformable, value) => setter.Invoke(transformable, new object[] { value }),
+                };
+            }
         }
 
         private static Accessor findAccessor(Type type, string propertyOrFieldName)
@@ -110,11 +119,7 @@ namespace osu.Framework.Graphics.Transforms
                         $"Cannot create {nameof(TransformCustom<,>)} for property {type.ReadableName()}.{propertyOrFieldName} because static fields are not supported.");
                 }
 
-                return new Accessor
-                {
-                    Read = createPropertyGetter(getter),
-                    Write = createPropertySetter(setter),
-                };
+                return createPropertyAccessor(getter, setter);
             }
 
             FieldInfo field = type.GetField(propertyOrFieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);

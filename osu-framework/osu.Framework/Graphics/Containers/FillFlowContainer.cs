@@ -4,7 +4,6 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Extensions.EnumExtensions;
 using osu.Framework.Utils;
 using osuTK;
@@ -110,7 +109,7 @@ namespace osu.Framework.Graphics.Containers
                 max.Y = AutoSizeAxes.HasFlagFast(Axes.Y) ? float.MaxValue : s.Y;
             }
 
-            var children = FlowingChildren.ToArray();
+            var children = LayoutChildren;
             if (children.Length == 0)
                 yield break;
 

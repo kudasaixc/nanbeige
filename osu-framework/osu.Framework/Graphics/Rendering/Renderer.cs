@@ -18,6 +18,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Lists;
 using osu.Framework.Platform;
+using osu.Framework.Platform.Web;
 using osu.Framework.Statistics;
 using osu.Framework.Threading;
 using osu.Framework.Timing;
@@ -279,7 +280,7 @@ namespace osu.Framework.Graphics.Rendering
             int uploads = 0;
             int uploadedPixels = 0;
 
-            var uploadTimer = System.Diagnostics.Stopwatch.StartNew();
+            long uploadStart = Stopwatch.GetTimestamp();
 
             // continue attempting to upload textures until enough uploads have been performed.
             while (textureUploadQueue.TryDequeue(out INativeTexture? texture))
@@ -299,9 +300,12 @@ namespace osu.Framework.Graphics.Rendering
 
                 // Bound accumulated upload work on the browser render thread.
                 // At least one upload is allowed to avoid starving large textures.
-                if (OperatingSystem.IsBrowser() && uploadTimer.Elapsed.TotalMilliseconds >= 2)
+                if (OperatingSystem.IsBrowser() && Stopwatch.GetElapsedTime(uploadStart).TotalMilliseconds >= 2)
                     break;
             }
+
+            if (WebFrameCosts.Enabled && statTextureUploadsDequeued.Value > 0)
+                WebFrameCosts.UploadQueue.Record(Stopwatch.GetTimestamp() - uploadStart);
 
             lastBoundTexture.AsSpan().Clear();
             lastBoundTextureIsAtlas.AsSpan().Clear();

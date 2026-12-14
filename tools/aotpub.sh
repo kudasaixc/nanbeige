@@ -48,6 +48,12 @@ else
 fi
 python3 "$ROOT/tools/portstats.py" "$ROOT/osu/osu.Web/wwwroot/launcher/build.json" || true
 pub() { dotnet publish -c Release -o "$OUT" -p:XcAot=true $packargs -p:CompressionEnabled=false -p:WasmEmitSymbolMap=true -p:UseSharedCompilation=false $par "$@" > "$log" 2>&1; }
+# Package files can be older than a cached Webcil wrapper with the same
+# name, even after upgrading NuGet packages. Recreate these generated wrappers
+# independently of the expensive native objects.
+for cache in obj/aot/net10.0/{webcil,tmp-webcil}; do
+  if [ -d "$cache" ]; then find "$cache" -type f -name '*.wasm' -delete || exit 1; fi
+done
 pub "$@"
 rc=$?
 # The SDK only recompiles an assembly's AOT object when that assembly changes, but each object also records the
@@ -74,17 +80,24 @@ if [ "${XC_RESPACK:-1}" != "0" ]; then
 fi
 # drop superseded fingerprinted files from earlier publishes (they are never referenced again, only re-uploaded)
 python3 "$ROOT/tools/prune-framework.py" "$OUT/wwwroot" || true
+python3 "$ROOT/tools/check-aot-assemblies.py" "$aotdir/aot-in" "$OUT/wwwroot/_framework" || exit 1
 # instrument dotnet.native.worker.*.mjs so worker crashes broadcast ex.stack before __emscripten_thread_crashed()
-python3 - "$OUT/wwwroot/_framework" <<'PY'
-import glob, pathlib, sys
+python3 - "$OUT/wwwroot/_framework" <<'PY' || exit 1
+import base64, glob, hashlib, pathlib, sys
+def integrity(data):
+    return 'sha256-' + base64.b64encode(hashlib.sha256(data).digest()).decode()
 needle = 'catch(ex){Module["__emscripten_thread_crashed"]?.();throw ex}'
 repl = 'catch(ex){try{const c=new BroadcastChannel("xc-worker-err");c.postMessage({message:String(ex?.message||ex),stack:String(ex?.stack||""),pthread:Module["_pthread_self"]?.()|0});c.close()}catch{}Module["__emscripten_thread_crashed"]?.();throw ex}'
 for f in glob.glob(sys.argv[1] + '/dotnet.native.worker*.mjs'):
     p = pathlib.Path(f)
     s = p.read_text()
     if needle in s:
+        before = integrity(p.read_bytes())
         p.write_text(s.replace(needle, repl, 1))
+        # The import map also carries integrity entries for the worker and its alias.
+        index = p.parent.parent / 'index.html'
+        index.write_text(index.read_text().replace(before, integrity(p.read_bytes())))
         print('aotpub: instrumented worker crash stack in', p.name)
 PY
-python3 "$ROOT/tools/stamp.py" "$OUT/wwwroot"
+python3 "$ROOT/tools/stamp.py" "$OUT/wwwroot" || exit 1
 echo "aotpub done in $(( $(date +%s) - start ))s"

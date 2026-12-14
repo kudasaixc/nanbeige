@@ -50,7 +50,7 @@ namespace osu.Framework.Graphics.Performance
         /// <summary>
         /// Contains all entries that should come alive in the future.
         /// </summary>
-        private readonly SortedSet<LifetimeEntry> futureEntries = new SortedSet<LifetimeEntry>(new LifetimeStartComparator());
+        private SortedSet<LifetimeEntry> futureEntries = new SortedSet<LifetimeEntry>(new LifetimeStartComparator());
 
         /// <summary>
         /// Contains all entries that were alive in the past.
@@ -65,13 +65,21 @@ namespace osu.Framework.Graphics.Performance
         /// </summary>
         private ulong currentChildId;
 
+        // A map can register thousands of objects with the same handler.
+        private readonly Action<LifetimeEntry> lifetimeUpdateHandler;
+
+        public LifetimeEntryManager()
+        {
+            lifetimeUpdateHandler = requestLifetimeUpdate;
+        }
+
         /// <summary>
         /// Adds an entry.
         /// </summary>
         /// <param name="entry">The <see cref="LifetimeEntry"/> to add.</param>
         public void AddEntry(LifetimeEntry entry)
         {
-            entry.RequestLifetimeUpdate += requestLifetimeUpdate;
+            entry.RequestLifetimeUpdate += lifetimeUpdateHandler;
             entry.ChildId = ++currentChildId;
             entry.State = LifetimeEntryState.New;
 
@@ -85,7 +93,7 @@ namespace osu.Framework.Graphics.Performance
         /// <returns>Whether <paramref name="entry"/> was contained by this <see cref="LifetimeEntryManager"/>.</returns>
         public bool RemoveEntry(LifetimeEntry entry)
         {
-            entry.RequestLifetimeUpdate -= requestLifetimeUpdate;
+            entry.RequestLifetimeUpdate -= lifetimeUpdateHandler;
 
             bool removed = false;
 
@@ -128,26 +136,26 @@ namespace osu.Framework.Graphics.Performance
         {
             foreach (var entry in newEntries)
             {
-                entry.RequestLifetimeUpdate -= requestLifetimeUpdate;
+                entry.RequestLifetimeUpdate -= lifetimeUpdateHandler;
                 entry.ChildId = 0;
             }
 
             foreach (var entry in pastEntries)
             {
-                entry.RequestLifetimeUpdate -= requestLifetimeUpdate;
+                entry.RequestLifetimeUpdate -= lifetimeUpdateHandler;
                 entry.ChildId = 0;
             }
 
             foreach (var entry in activeEntries)
             {
-                entry.RequestLifetimeUpdate -= requestLifetimeUpdate;
+                entry.RequestLifetimeUpdate -= lifetimeUpdateHandler;
                 EntryBecameDead?.Invoke(entry);
                 entry.ChildId = 0;
             }
 
             foreach (var entry in futureEntries)
             {
-                entry.RequestLifetimeUpdate -= requestLifetimeUpdate;
+                entry.RequestLifetimeUpdate -= lifetimeUpdateHandler;
                 entry.ChildId = 0;
             }
 
@@ -219,6 +227,17 @@ namespace osu.Framework.Graphics.Performance
 
             bool aliveChildrenChanged = false;
 
+            // A whole beatmap is often registered before the first object is visible.
+            // Construct a balanced tree once instead of rebalancing for each insertion.
+            // Mixed batches must preserve callback order, including lifetime changes.
+            if (futureEntries.Count == 0 && newEntries.Count >= 64 && allNewAndFuture(endTime))
+            {
+                futureEntries = new SortedSet<LifetimeEntry>(newEntries, futureEntries.Comparer);
+                foreach (var entry in newEntries)
+                    entry.State = LifetimeEntryState.Future;
+                newEntries.Clear();
+            }
+
             // Check for newly-added entries.
             foreach (var entry in newEntries)
                 aliveChildrenChanged |= updateChildEntry(entry, startTime, endTime, true, true);
@@ -271,6 +290,17 @@ namespace osu.Framework.Graphics.Performance
             }
 
             return aliveChildrenChanged;
+        }
+
+        private bool allNewAndFuture(double endTime)
+        {
+            foreach (var entry in newEntries)
+            {
+                if (entry.State != LifetimeEntryState.New || !(endTime < entry.LifetimeStart))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>

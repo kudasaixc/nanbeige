@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Graphics.Transforms;
 using osu.Framework.Layout;
+using osu.Framework.Platform.Web;
 using osu.Framework.Utils;
 using osuTK;
 
@@ -168,27 +169,44 @@ namespace osu.Framework.Graphics.Containers
             if (!Children.Any())
                 return;
 
+            // Position calculation and application must see the same sorted set, even when
+            // changing a position invalidates the layout. Never retain children between passes.
+            long start = WebFrameCosts.Enabled ? Stopwatch.GetTimestamp() : 0;
+            var previous = layoutSnapshot;
+            try
+            {
+                layoutSnapshot = FlowingChildren.ToArray();
+                applyPositions(layoutSnapshot);
+            }
+            finally
+            {
+                layoutSnapshot = previous;
+                if (start != 0) WebFrameCosts.Layout.Record(Stopwatch.GetTimestamp() - start);
+            }
+        }
+
+        private Drawable[] layoutSnapshot;
+        private protected Drawable[] LayoutChildren => layoutSnapshot ?? FlowingChildren.ToArray();
+
+        private void applyPositions(Drawable[] children)
+        {
             int processedCount = 0;
 
             using (IEnumerator<Vector2> positionEnumerator = ComputeLayoutPositions().GetEnumerator())
-            using (IEnumerator<Drawable> drawableEnumerator = FlowingChildren.GetEnumerator())
             {
                 while (true)
                 {
                     bool nextPos = positionEnumerator.MoveNext();
-                    bool nextDrawable = drawableEnumerator.MoveNext();
-
-                    if (nextPos != nextDrawable)
+                    if (nextPos != (processedCount < children.Length))
                     {
                         throw new InvalidOperationException(
-                            $"{GetType().FullName}.{nameof(ComputeLayoutPositions)} returned a total of {processedCount} positions for {FlowingChildren.Count()} children. {nameof(ComputeLayoutPositions)} must return 1 position per child.");
+                            $"{GetType().FullName}.{nameof(ComputeLayoutPositions)} returned a total of {processedCount} positions for {children.Length} children. {nameof(ComputeLayoutPositions)} must return 1 position per child.");
                     }
 
-                    // at this point we only need to check one of the two iterators (due to the conditional directly above).
                     if (!nextPos)
                         return;
 
-                    var drawable = drawableEnumerator.Current;
+                    var drawable = children[processedCount];
                     var pos = positionEnumerator.Current;
 
                     processedCount++;

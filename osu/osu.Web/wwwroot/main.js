@@ -20,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 const say = (m) => console.log('[launch] ' + m);
 const query = new URLSearchParams(location.search);
 const engineBuild = 'source'; // replaced by stamp.py from the published engine asset fingerprints
-const build = 'pacing1:' + engineBuild + ':' + (new URL(import.meta.url).searchParams.get('v') || 'dev');
+const build = 'pacing2:' + engineBuild + ':' + (new URL(import.meta.url).searchParams.get('v') || 'dev');
 // Engine .wasm files are served from this CDN (Cloudflare R2) when set, with the site itself as fallback.
 // tools/r2-sync.py fills it in at deploy time, only once every .wasm of the build is on the CDN.
 const cdnBase = '';
@@ -248,6 +248,11 @@ if (query.has('drawlegacy')) builder.withEnvironmentVariable('XC_DRAW_LEGACY', '
 else if (!('XC_DRAW_LEGACY' in L.env)) builder.withEnvironmentVariable('XC_DRAW_LEGACY', '0');
 if (L.iosCompat && !('XC_IOS_COMPAT' in L.env)) builder.withEnvironmentVariable('XC_IOS_COMPAT', '1');
 for (const [k, v] of Object.entries(L.env)) builder.withEnvironmentVariable(k, v);
+// Explicit profiling switches for manual, non-benchmark sessions.
+if (query.has('costprobe')) builder.withEnvironmentVariable('XC_COST_PROBE', '1');
+if (query.has('allocprobe')) builder.withEnvironmentVariable('XC_ALLOC_PROBE', '1');
+if (['legacy', 'fractional', 'phase', 'auto'].includes(query.get('updatepacing')))
+  builder.withEnvironmentVariable('XC_UPDATE_PACING', query.get('updatepacing'));
 if (query.has('log')) builder.withEnvironmentVariable('XC_VERBOSE_LOG', '1');
 // ?bench[=short]: reproducible performance scenario (XcBench.cs, tools/perfbench.mjs); only then, ?env=K=V;K=V sets extra
 // runtime variables (GC experiments and the like)

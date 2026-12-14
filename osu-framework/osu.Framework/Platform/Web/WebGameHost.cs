@@ -114,6 +114,18 @@ namespace osu.Framework.Platform.Web
         private static readonly bool menu_update_cap = Environment.GetEnvironmentVariable("XC_MENU_UPDATE_CAP") != "0";
         private static readonly bool draw_node_pacing = Environment.GetEnvironmentVariable("XC_DRAWNODE_PACING") != "0";
 
+        // Only steer the automatic play limiter. An explicit launcher cap keeps
+        // its original timing unless the user selects a comparison mode.
+        public string PlayPacing { get; } = Environment.GetEnvironmentVariable("XC_UPDATE_PACING") switch
+        {
+            "legacy" => "legacy",
+            "fractional" => "fractional",
+            "phase" => "phase",
+            "auto" => "auto",
+            _ => launchHz("XC_MAX_UPDATE_HZ") == null ? "auto" : "legacy",
+        };
+
+        public uint PacedUpdates => UpdateThread?.Clock.PacedUpdates ?? 0;
         private volatile bool isPlaying;
 
         /// <summary>
@@ -127,6 +139,8 @@ namespace osu.Framework.Platform.Web
                 return;
 
             isPlaying = playing;
+            if (UpdateThread != null)
+                UpdateThread.Clock.WebPlayPacing = playing ? PlayPacing : null;
             WebNative.UiCall(UiOp.SetPlaying, playing ? 1 : 0);
 
             if (forcedAudioHz == null && AudioThread != null)

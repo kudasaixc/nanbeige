@@ -1339,7 +1339,7 @@ namespace osu.Framework.Graphics
         /// Determines whether this Drawable is present based on its <see cref="Alpha"/> value.
         /// Can be forced always on with <see cref="AlwaysPresent"/>.
         /// </summary>
-        public virtual bool IsPresent => AlwaysPresent || (Alpha > visibility_cutoff && DrawScale.X != 0 && DrawScale.Y != 0);
+        public virtual bool IsPresent => AlwaysPresent || (Alpha > visibility_cutoff && DrawScale is { X: not 0, Y: not 0 });
 
         private bool alwaysPresent;
 
@@ -2442,12 +2442,12 @@ namespace osu.Framework.Graphics
         /// <summary>
         /// Whether non-positional input should be propagated to the sub-tree rooted at this drawable.
         /// </summary>
-        public virtual bool PropagateNonPositionalInputSubTree => IsPresent && RequestsNonPositionalInputSubTree;
+        public virtual bool PropagateNonPositionalInputSubTree => RequestsNonPositionalInputSubTree && IsPresent;
 
         /// <summary>
         /// Whether positional input should be propagated to the sub-tree rooted at this drawable.
         /// </summary>
-        public virtual bool PropagatePositionalInputSubTree => IsPresent && RequestsPositionalInputSubTree && !IsMaskedAway;
+        public virtual bool PropagatePositionalInputSubTree => RequestsPositionalInputSubTree && !IsMaskedAway && IsPresent;
 
         /// <summary>
         /// Whether clicks should be blocked when this drawable is in a dragged state.

@@ -13,7 +13,7 @@ namespace osu.Framework.Platform.Web
 {
     /// <summary>
     /// Owns the web worker that holds the OffscreenCanvas + WebGL2 context. The framework's <see cref="DrawThread"/>
-    /// is pumped from here once per display refresh (requestAnimationFrame), so frames are presented with no extra copies.
+    /// is pumped from here once per display refresh (requestAnimationFrame), so frames are submitted with no extra copies.
     /// </summary>
     public static class WebDrawWorker
     {
@@ -274,32 +274,32 @@ namespace osu.Framework.Platform.Web
 
                 try
                 {
-                    FrameObserver?.Invoke(lastInterval, work, framePresented);
+                    FrameObserver?.Invoke(lastInterval, work, frameSubmitted);
                 }
                 catch
                 {
                 }
 
                 lastInterval = 0;
-                framePresented = false;
+                frameSubmitted = false;
             }
         }
 
         // ---- frame pacing statistics (shown by the perf probe / overlay) ----
         private static readonly object stats_lock = new object();
-        private static int statFrames, statLate, statPresented, statEmpty;
+        private static int statFrames, statLate, statSubmitted, statEmpty;
         private static double statInterval, statIntervalMax, statWork, statWorkMax, statBest = double.MaxValue;
 
         /// <summary>
         /// xc-osu! telemetry hook, invoked on the draw worker after every animation frame: the interval since the previous
         /// requestAnimationFrame callback (ms, 0 when unknown), the time spent in the frame (ms) and whether a new frame
-        /// was presented (false = the update thread had nothing new, the previous image stays on screen).
+        /// was submitted (false = the update thread had nothing new, the previous image stays on screen).
         /// </summary>
         public static Action<double, double, bool>? FrameObserver;
 
         // draw worker only
         private static double lastInterval;
-        private static bool framePresented;
+        private static bool frameSubmitted;
 
         private static void noteRaf(double time)
         {
@@ -347,21 +347,21 @@ namespace osu.Framework.Platform.Web
             }
         }
 
-        /// <summary>Called by the host after every draw frame: whether a new frame was presented or nothing new was available.</summary>
-        internal static void NoteFrame(bool presented)
+        /// <summary>Called by the host after every draw frame: whether a new frame was submitted or nothing new was available.</summary>
+        internal static void NoteFrame(bool submitted)
         {
-            if (presented) framePresented = true;
+            if (submitted) frameSubmitted = true;
 
             lock (stats_lock)
             {
-                if (presented) statPresented++;
+                if (submitted) statSubmitted++;
                 else statEmpty++;
             }
         }
 
         /// <summary>
         /// Frame pacing over the period since the last call: rAF callbacks, average / worst interval, late callbacks, frames
-        /// presented vs. skipped because the update thread had nothing new, and time spent drawing.
+        /// submitted vs. skipped because the update thread had nothing new, and time spent drawing.
         /// </summary>
         public static string TakeStats()
         {
@@ -369,9 +369,9 @@ namespace osu.Framework.Platform.Web
             {
                 string result = statFrames == 0
                     ? "raf=idle"
-                    : FormattableString.Invariant($"raf={statFrames} avg={statInterval / statFrames:0.00}ms max={statIntervalMax:0.0}ms late={statLate} presented={statPresented} empty={statEmpty} work={statWork / Math.Max(1, statPresented + statEmpty):0.00}ms/max{statWorkMax:0.0}");
+                    : FormattableString.Invariant($"raf={statFrames} avg={statInterval / statFrames:0.00}ms max={statIntervalMax:0.0}ms late={statLate} submitted={statSubmitted} empty={statEmpty} work={statWork / Math.Max(1, statSubmitted + statEmpty):0.00}ms/max{statWorkMax:0.0}");
 
-                statFrames = statLate = statPresented = statEmpty = 0;
+                statFrames = statLate = statSubmitted = statEmpty = 0;
                 statInterval = statIntervalMax = statWork = statWorkMax = 0;
                 statBest = double.MaxValue;
                 return result;

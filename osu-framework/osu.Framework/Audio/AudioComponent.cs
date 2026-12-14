@@ -76,11 +76,13 @@ namespace osu.Framework.Audio
 
             ObjectDisposedException.ThrowIf(IsDisposed, this);
 
-            FrameStatistics.Add(StatisticsCounterType.TasksRun, PendingActions.Count);
             FrameStatistics.Increment(StatisticsCounterType.Components);
 
             while (!IsDisposed && PendingActions.TryDequeue(out Task task))
             {
+                // Count actual dequeues instead of querying ConcurrentQueue.Count on
+                // every component, including idle ones, at the audio thread rate.
+                FrameStatistics.Increment(StatisticsCounterType.TasksRun);
                 task.RunSynchronously();
 
                 if (task.Exception != null)

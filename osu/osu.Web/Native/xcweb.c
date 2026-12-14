@@ -96,6 +96,12 @@ void xc_ui_call(int op, int a, int b, const char* s) {
 void xc_gl_keepalive(void) { glFlush(); }
 
 // ---------------------------------------------------------------------------------------------
+// Fractional timeouts for the dedicated Update pthread. No spinning or input queue access.
+void xc_update_sleep(double milliseconds) {
+  static int32_t idle;
+  emscripten_futex_wait(&idle, 0, milliseconds);
+}
+
 // Input thread futex wait: sleeps in native code (so Mono GC never waits for this thread) until
 // the UI thread increments WRITE_INDEX and calls Atomics.notify, or timeoutMs elapses.
 // ---------------------------------------------------------------------------------------------
@@ -571,3 +577,40 @@ void xc_mem_stats(double* out) {
   out[5] = (double)(unsigned)mi.keepcost;
   out[6] = (emscripten_get_now() - t0) * 1000.0;
 }
+
+// Opt-in GPU elapsed time. Only one query can be outstanding. Never wait for a result.
+EM_JS(double, xc_gpu_timer, (int begin), {
+  var gl = GLctx;
+  if (!gl || gl.isContextLost()) return 0;
+  try {
+    var s = self.__xcGpuTimer;
+    if (!s || s.gl !== gl)
+      s = self.__xcGpuTimer = {gl: gl, ext: gl.getExtension('EXT_disjoint_timer_query_webgl2')};
+    if (!s.ext) return 0;
+    var target = s.ext.TIME_ELAPSED_EXT;
+    if (!begin) {
+      if (s.active) gl.endQuery(target);
+      s.active = false;
+      return 0;
+    }
+    var result = 0;
+    if (s.query) {
+      if (!gl.getQueryParameter(s.query, gl.QUERY_RESULT_AVAILABLE)) return 0;
+      if (!gl.getParameter(s.ext.GPU_DISJOINT_EXT))
+        result = gl.getQueryParameter(s.query, gl.QUERY_RESULT);
+      gl.deleteQuery(s.query);
+      s.query = null;
+    }
+    if (!gl.getQuery(target, gl.CURRENT_QUERY)) {
+      s.query = gl.createQuery();
+      if (s.query) {
+        gl.beginQuery(target, s.query);
+        s.active = true;
+      }
+    }
+    return result;
+  } catch (e) {
+    self.__xcGpuTimer = {gl: gl, ext: null};
+    return 0;
+  }
+});
