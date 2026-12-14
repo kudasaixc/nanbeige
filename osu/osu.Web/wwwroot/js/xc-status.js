@@ -697,10 +697,11 @@ export class StatusController {
   }
 
   async loadAll() {
+    this.initialDiagnostics = this.refreshLocalDiagnostics();
     await Promise.all([
       this.loadBenchmarks(),
       this.loadCommunityPerformance(),
-      this.refreshLocalDiagnostics(),
+      this.initialDiagnostics,
     ]);
   }
 }

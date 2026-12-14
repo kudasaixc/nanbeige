@@ -206,6 +206,16 @@ export class Launcher {
 
   waitForLaunch() { return new Promise((res) => { this.resolve = res; }); }
 
+  async setup(player) {
+    if (this.busy || this.launched) return;
+    this.busy = true;
+    try {
+      const { showSetup } = await import('./xc-setup.js');
+      await showSetup(this, player, isLightGpu);
+    } catch (e) { console.warn('Device setup unavailable', e.name); }
+    finally { this.busy = false; }
+  }
+
   render() {
     const t = this.t;
     const nav = ['play', 'news', 'status', 'options'].map((k) => `
@@ -252,7 +262,7 @@ export class Launcher {
         </section>
 
         <section class="pane" id="pane-options" role="tabpanel" aria-labelledby="tab-options">
-          <header class="pane-head"><h1 class="title">${t('nav.options')}</h1></header>
+          <header class="pane-head"><h1 class="title">${t('nav.options')}</h1><button class="ghost" id="ln-setup" type="button">Device setup</button></header>
           <section class="presets sect"><h2>${t('presets')}</h2><div id="ln-presets" class="chips" role="group"></div></section>
           <section class="sect st-card st-opt-privacy" id="ln-privacy-opt"></section>
           <div id="ln-opts" class="opt-grid"></div>
@@ -292,6 +302,7 @@ export class Launcher {
       this.show(tabs[(i + (fwd ? 1 : 3)) % 4], true); e.preventDefault();
     };
     this.root.querySelector('#ln-play').onclick = () => this.launch();
+    this.root.querySelector('#ln-setup').onclick = () => this.setup();
     this.root.querySelector('#ln-reset').onclick = () => { const keep = { lang: this.o.lang }; this.o = { ...defaults(), ...keep }; clearRemoteTelemetryOutbox(); this.changed(true); this.statusCtrl?.renderPrivacy(); };
     this.root.querySelector('#ln-wipe-engine').onclick = () => this.wipeEngineData();
     this.root.querySelector('#ln-wipe').onclick = () => this.wipeStorage();
@@ -637,7 +648,7 @@ export class Launcher {
     const dp = this.root.querySelector('#ln-dock-preset');
     if (dp) dp.textContent = this.t('dock.preset', this.t('preset.' + (cur || 'custom')));
     box.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => {
-      const keep = Object.fromEntries([...NOT_PRESET].map((k) => [k, this.o[k]]));
+      const keep = Object.fromEntries([...NOT_PRESET, 'telemetryConsentExplicit', 'telemetryConsentAt'].map((k) => [k, this.o[k]]));
       const wasIos = !!this.o.iosCompat;
       this.o = { ...defaults(), ...PRESETS[b.dataset.p], ...keep, iosDefaultsVersion: this.o.iosDefaultsVersion };
       if (b.dataset.p === 'ios') this.o.fullscreen = false;

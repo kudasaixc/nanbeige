@@ -42,6 +42,21 @@ const cdnBase = '';
 let options = loadOptions();
 let t = makeT(options.lang);
 const blocked = !crossOriginIsolated;
+// This only identifies whose local setup to show. The server already checked access.
+async function firstVisit() {
+  if (blocked) return null;
+  try {
+    const r = await fetch('/api/xc/beta/status', { cache: 'no-store', signal: AbortSignal.timeout(2400) });
+    if (!r.ok) return null;
+    const { active, username } = await r.json();
+    if (!active || !username) return null;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(username.toLowerCase()));
+    const key = 'xc.setup.v1.' + Array.from(new Uint8Array(digest, 0, 12), b => b.toString(16).padStart(2, '0')).join('');
+    try { if (localStorage.getItem(key)) return null; } catch { }
+    return { key, username };
+  } catch { return null; }
+}
+const firstVisitPending = firstVisit();
 
 // ---------------------------------------------------------------- background download
 const dl = { loaded: 0, total: 0, bytes: 0, network: 0, speed: 0, done: false, error: null };
@@ -169,12 +184,18 @@ function openLauncher() {
   });
   return launcher;
 }
-if (!auto) {
+const firstPlayer = await firstVisitPending;
+if (!auto || firstPlayer) {
   openLauncher();
   const update = (s) => launcher?.download(s);
   listeners.add(update);
   update(dl);
-  options = await launcher.waitForLaunch();
+  const launch = launcher.waitForLaunch();
+  if (firstPlayer) {
+    await launcher.setup(firstPlayer);
+    if (auto) launcher.launch();
+  }
+  options = await launch;
   listeners.delete(update);
   if (blocked) throw new Error('not cross-origin isolated');
 }
